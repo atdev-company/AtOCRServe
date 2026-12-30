@@ -1,12 +1,10 @@
 # AtOCRServe
 
-**A serving engine built from scratch for one OCR vision-language model, AtOCR, on one A100.**
+**Our own serving engine, built from scratch: not a vLLM plugin, not a fork.** We wrote the GPU kernels, the scheduler and the HTTP server ourselves, for one OCR vision-language model, AtOCR, on one A100. With the original weights it is 2.56× as fast as tuned vLLM.
 
 The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR) · [code, benchmarks and fine-tuning on GitHub](https://github.com/atdev-company/AtOCR)
 
 **Not on an A100? We optimize for any GPU.** Business inquiries: [atdev@atdev.co.kr](mailto:atdev@atdev.co.kr)
-
-Not a vLLM plugin: the kernels, the scheduler and the HTTP server were all written for this model.
 
 <p align="center">
   <picture>
