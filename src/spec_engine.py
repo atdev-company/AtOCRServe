@@ -16,7 +16,8 @@ except Exception: pass
 from engine import ext, FU, rms, R, MODEL
 from tri_attn import quant8
 from drafter import Drafter, FEAT, rope_cs, rope
-from vllm.vllm_flash_attn import flash_attn_varlen_func
+def flash_attn_varlen_func(*a, **k):          # attention of the first engine version; the server's own kernels replace it, so vllm is not a requirement
+    from vllm.vllm_flash_attn import flash_attn_varlen_func as f; return f(*a, **k)
 SP = ext('spec'); bf, f32 = torch.bfloat16, torch.float32
 KL, TM = int(os.environ.get('KLC', 32)), 16
 

@@ -1,6 +1,6 @@
 # AtOCRServe
 
-**Our own serving engine, built from scratch: not a vLLM plugin, not a fork.** We wrote the GPU kernels, the scheduler and the HTTP server ourselves, for one OCR vision-language model, AtOCR, on one A100. With the original weights it is 2.56× as fast as tuned vLLM.
+**Our own serving engine, built from scratch: not a vLLM plugin, not a fork, and vLLM is not even installed.** We wrote the GPU kernels, the scheduler and the HTTP server ourselves, for one OCR vision-language model, AtOCR, on one A100. With the original weights it is 2.56× as fast as tuned vLLM.
 
 The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR) · [code, benchmarks and fine-tuning on GitHub](https://github.com/atdev-company/AtOCR)
 
@@ -95,7 +95,7 @@ python read_pages.py page.png                 # prints the text of one page
 python read_pages.py scans/ --out texts       # reads a folder of PNG and JPEG files, 512 requests in flight
 ```
 
-The first start takes about 5 minutes, because it compiles five small kernels. Later starts take 10 to 45 seconds. The other kernels come compiled for the A100. Tested from an empty environment with CUDA 13.0 and g++ 13.3. The installation needs about 15 GB of disk.
+The first start takes about 5 minutes, because it compiles five small kernels. Later starts take 10 to 45 seconds. The other kernels come compiled for the A100. Tested from an empty environment with CUDA 13.0 and g++ 13.3. The installation needs about 10 GB of disk.
 
 | Mode | Pick it when |
 |---|---|
