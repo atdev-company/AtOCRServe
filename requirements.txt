@@ -1,0 +1,9 @@
+# Python 3.12, versions of the measured runs
+vllm==0.31.0
+torch==2.13.0
+transformers==5.17.0
+aiohttp==3.14.3
+safetensors==0.8.0
+numpy==2.3.5
+opencv-python-headless
+ninja

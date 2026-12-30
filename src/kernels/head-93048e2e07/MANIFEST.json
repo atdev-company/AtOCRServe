@@ -1,0 +1,13 @@
+{
+ "files": {
+  "build/libhscan.so": "726d3e536435c65bb9f110e2d425e8d205d5d415a9d4243a0c6aecf0d1b50bef",
+  "build/librate.so": "109a2e3d87f44f0e2bd6949b0931ad48fdc320eb44525a33525c8a5a6f8d6dd7",
+  "calib.pt": "0971bfce9e37f6a263fd5ff809efa90e142e383ee92e8a5bc58874ce2e5ee7e4",
+  "calib.py": "0b879eace15945952ee957c0daa6b30fd4d01b2205bea5f5d5309d99709c5aca",
+  "head.py": "d86c49b2954c673265fbe3acc3eb0fe4cdd0fa4f3bfcf4031eef1b482087ebdd",
+  "hscan.cu": "7ffbaacf1e2890d3b8eac3ffa21308516e4a90f84f599affa7030b76de1c4b5e",
+  "kern.py": "c73c0db9e928ac4a6f7747fd77686a1ccebaeb4f98eb71b3052b953e9d90ae61",
+  "plug.py": "ba244c91944b21a23adee3febb08f7b57f898fa98e1168e9c5e1c6429b659019",
+  "rate.cu": "e9fa35da276e29b95ffbb5ead6017278b028318239de6a882cb40be1e80d9f1c"
+ }
+}
