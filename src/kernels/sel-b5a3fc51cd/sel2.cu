@@ -1,7 +1,7 @@
 // Candidate selector for the block drafter: one kernel per step, one block of 160 threads per slot, walks left to right through the K-1 draft positions.
 // Candidates of a position: the drafter's 8 best tokens, and up to 2 tokens this page already produced after the same last 3 / 2 / 1 tokens (their drafter logit is computed here from the block state and the head row).
 // score = linear part + 16-wide network over 18 features: 7 of the drafter's lists, 3 that depend on the tokens chosen so far, 7 n-gram counts over the page, 1 flag for page candidates.
-// Reference implementation: src/zb/drafting/selector2.py (Net2, ORDER 3 / 2 / 1); test: bench/zb_drafting_selgpu.py.
+// Reference implementation: selector2.py (Net2, ORDER 3 / 2 / 1).
 // sel2 (19:58, from sel.cu): independent of the order in which warps arrive. The drafter logit of the two page candidates is summed from per-warp parts in a fixed order (was: float atomicAdd),
 // and a token that stands more than NO = 2,048 times on the page is counted over the whole history (was: the first 2,048 places that arrived). Same choices otherwise.
 #include <torch/extension.h>

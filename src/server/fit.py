@@ -2,7 +2,7 @@
 taller than `height` pixels is reduced until they have this height.  One resampling from the original image with the tables of pp.py, on the GPU (pages.Prep).  Host work per page: this file, in the decoder threads.
 Letters: connected components at the size the model would see.  Their height is the lowest peak of the height histogram that reaches 80 % of the highest one (Latin: x-height, Korean: height of the syllables), so a page with two
 letter sizes is reduced for the smaller one.  Images with fewer than 200 letters (handwritten lines, photos) are never reduced.  Pages that would lose less than 3 % of their tokens stay as they are, bit for bit.
-Measured limits (docs/zero/system.md): Korean at 14 pixels keeps the score, at 12 it loses 1.8 points; Latin x-heights of 11 cost page tags, 10 and 9 cost formulas."""
+Measured limits: Korean at 14 pixels keeps the score, at 12 it loses 1.8 points; Latin x-heights of 11 cost page tags, 10 and 9 cost formulas."""
 import ctypes, math, numpy as np, cv2
 from pathlib import Path
 from pp import smart_size
@@ -22,7 +22,7 @@ def shapes(k, p):      # description of the letters for the script test: shares 
 TREES = R/'src/server/latin.npz'; TREES = dict(np.load(TREES)) if TREES.exists() else None
 
 
-def latin(v):          # score of the script test for the shapes v, above 0: written in Latin letters.  200 small trees (bench/zb_script.py: made from training pages, never from test pages)
+def latin(v):          # score of the script test for the shapes v, above 0: written in Latin letters.  200 small trees (made from training pages, never from test pages)
     t = TREES; i = t['root']
     while True:
         j = np.where(v[t['feat'][i]] <= t['cut'][i], t['left'][i], t['right'][i])

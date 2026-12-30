@@ -1,4 +1,4 @@
-// The accept phase of a decode step in two kinds of kernels (docs/zero/system.md): about 145 PyTorch launches, each at the minimum run time of a kernel, become 15.
+// The accept phase of a decode step in two kinds of kernels: about 145 PyTorch launches, each at the minimum run time of a kernel, become 15.
 //   sio_accept   compare drafts with the target's tokens, end of sequence, length limits, pending token, token history, ring stamps: exactly the integers of HView._accept + View.step
 //   sio_admit    a page group enters its slots: pending token, length, limits, history, ring stamps, active flag, one launch for the group;  sio_ctxp: sio_ctx for the last C prompt rows of every page of a group
 //   sio_ctx      drafter context of one layer: k rows -> RMS norm, rotary position, ring;  v rows -> ring.  Same formula and roundings as Drafter/_ctxkv except for the order of one fp32 sum (drafts only)

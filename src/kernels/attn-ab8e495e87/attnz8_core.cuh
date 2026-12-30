@@ -4,7 +4,7 @@
 //   part: block (chunk, slot, K/V head): queries from the in_proj output (norm, rope), K rows [c CH, min(len, (c+1) CH)) with tensor cores, partial sums.
 //         Chunk 0 also appends the T new K/V rows at len .. len+T-1: they count once the caller advances len.
 //   fin:  block (row, head): adds the partials and the causal tail over the new rows, applies the gate, writes the o_proj input.
-// (attnz6, metal area, 2026-12-22 = the attention author's attnz4 without the second launch.  Chunk 0 scores the T new rows against each other after its last round (tensor cores, bf16 rows as fin read them, causal mask), then every
+// (attnz6 = attnz4 without the second launch.  Chunk 0 scores the T new rows against each other after its last round (tensor cores, bf16 rows as fin read them, causal mask), then every
 // block stores its partial sums and counts itself; the last one of a slot and K/V head adds the sums in chunk order, applies the gate and writes O.  One chunk only: straight from the registers.  The scheme is that of attnf_core.cuh.
 // The counters live in CQ, which nobody else uses any more (zero before and after every call); Q is not written.  Math as part + fin; the weights of the new rows are fp16 numbers relative to the
 // largest of them (11 bits; with bf16 weights the output error rose from 2.2e-3 to 2.7e-3, because the newest rows carry much of the weight).)

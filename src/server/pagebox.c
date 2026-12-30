@@ -1,4 +1,4 @@
-// Content box of a page image: the smallest rectangle of 16x16 cells that contains every cell with contrast (range > thr in one of the three channels).  Same result as box() of bench/zb_trim.py.
+// Content box of a page image: the smallest rectangle of 16x16 cells that contains every cell with contrast (range > thr in one of the three channels).
 // gcc -O3 -march=haswell -shared -fPIC pagebox.c -o pagebox.so
 #include <stdint.h>
 #include <string.h>

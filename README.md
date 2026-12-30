@@ -23,34 +23,31 @@ The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR)
 
 The scores differ by less than chance: both 95% intervals include zero.
 
-> **What this repository contains.** The numbers on this page were measured on an earlier checkpoint of the same model. With the current checkpoint, the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, the original-weights engine takes 77.1 s for the same pages (18.2 pages/s) and scores 79.35, against 79.28 on vLLM. The INT8 build is not included, because its quantized weights belong to the earlier checkpoint. Fast mode here therefore runs on the original weights. With these weights it has been tried on 64 pages, but not yet timed or scored on the full set.
+> **What this repository contains.** The chart and the table above were measured on an earlier checkpoint of the same model. With the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, this repository reads the same 1,403 pages in **69.3 s in `fast` mode** (20.2 pages/s, score 79.26) and **77.1 s in `original` mode** (18.2 pages/s, score 79.34), each the mean of two runs. vLLM scores 79.28 with these weights. The INT8 build is not included, because its quantized weights belong to the earlier checkpoint.
 
 ## Highlights
 
 - **The engine does it, not INT8.** vLLM gains nothing from the same INT8 weights: 246.4 s instead of 244.5 s, both timed in one session with the settings we used before its fastest setup was found. With the original weights our engine is already 2.56× as fast.
 - **One client or eight, same speed.** One client with 512 requests in flight takes 79.5 s, eight clients with 64 each take 79.2 s.
 - **A GPU that hardly waits.** Of those 79.5 seconds, it is idle for about one.
-- **Another 2.3× on high-resolution scans** with [fast mode](#fast-mode-another-23-on-high-resolution-scans).
+- **Another 2.6× on high-resolution scans** with [fast mode](#fast-mode-another-26-on-high-resolution-scans).
 - **Takes real documents.** Pages up to A4 at about 290 dpi are read at full size, the model's own limit. Larger images, A4 at 600 dpi included, are scaled down the way vLLM does it. A bad request gets an error with the reason, and the server keeps running.
 
-## Fast mode: another 2.3× on high-resolution scans
+## Fast mode: another 2.6× on high-resolution scans
 
-Fast mode adds three steps to the engine. The table shows it on the INT8 build.
+Fast mode adds three steps to the engine. The table compares the two modes of this repository, both with the public AtOCR weights.
 
 1. **Cut the margins.** Blank borders are removed.
 2. **Shrink oversized text.** Letters are reduced only as far as the model can still read them. Latin pages are told apart first: Korean and Chinese characters have more strokes and stay larger.
 3. **Stop loops and read again.** When the model repeats itself without end, the page is stopped and read again at a slightly different size, at most twice.
 
-| Workload | INT8 | **Fast mode** |
+| Workload | `original` | **`fast`** |
 |---|---:|---:|
-| 512 requests at 300 dpi (128 pages, four times) | 124.1 s | **53.1 s** |
-| 869 Korean pages, KoOCR-Bench (our own set) | 75.8 s, score 0.814 | **65.6 s, score 0.819** |
-| 1,403 mostly English pages, olmOCR-Bench | 70.7 s, score 78.69 | 70.8 s, **score 79.48** |
-| Same pages as a steady stream | 20.2 pages/s | **21.5 pages/s** |
+| 512 requests at 300 dpi (128 pages, four times) | 131.0 s | **50.7 s** |
+| 869 Korean pages, KoOCR-Bench (our own set) | 82.9 s, score 0.828 | **67.0 s**, score 0.828 |
+| 1,403 mostly English pages, olmOCR-Bench | 77.1 s, score 79.34 | **69.3 s**, score 79.26 |
 
-On the original weights, a nearly identical build of fast mode took 79.0 s for the 1,403 pages.
-
-vLLM scores 78.62 and 0.817. The lead on olmOCR-Bench is more than chance (+0.86, 95% interval +0.18 to +1.66). On KoOCR-Bench the two are level.
+The scores are level: on olmOCR-Bench the difference is well within chance (first pair of runs: -0.06, 95% interval -1.17 to +1.05). On the 128 pages at 300 dpi, `fast` scores 85.84 and `original` 86.63, with 93 and 97 failed checks.
 
 ## How it got fast
 
@@ -129,7 +126,7 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 ## How it was measured
 
 - **Benchmark.** olmOCR-Bench, 1,403 pages, up to 4,096 tokens per page, greedy decoding, 512 requests in flight. The clock runs from the first request to the last answer and includes sending and decoding the images.
-- **Our engine.** Timed on an otherwise empty GPU. Repeats on the same day took 79.3 to 79.8 s.
+- **Our engine.** Timed on an otherwise empty GPU. Repeats on the same day took 79.3 to 79.8 s with the earlier checkpoint. With AtOCR, two runs each took 69.2 and 69.4 s in `fast` mode and 76.8 and 77.4 s in `original` mode, while other jobs used 4 to 11 CPU cores. The Korean and 300 dpi runs were done once.
 - **vLLM 0.31.0.** We searched for its fastest setup: 1 to 3 processes, CUDA MPS, attention backend, prefix cache, API servers, batch size, requests in flight. Two processes with MPS, FlashInfer attention and no prefix cache won. Every speedup is against the single fastest of its 26 full runs over 15 configurations, 203.1 s.
 - **Same text in every slot.** Moving running pages to other slots more than 200 times left all 64 test pages unchanged.
 - **Words, not only scores.** A score can hide small losses. Every word that differs from the original-weights run was looked up in the text inside the PDFs (1,124 pages, 510,000 words), every Korean syllable in the labels (813 pages, 420,000 syllables).
@@ -138,7 +135,7 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 
 - **Original weights, 8-bit cache.** The weights are untouched, but the attention cache is stored in 8 bits. The score matches vLLM's. Counted word by word, vLLM gets 0.3 fewer words per 10,000 wrong.
 - **INT8 loses a little.** 1.00% more large formulas are wrong (0.37 to 1.69%), 0.7 more words per 10,000 in English and 0.2 more syllables per 10,000 in Korean. The score does not show it.
-- **Fast mode changes the image.** 1.3 more words per 10,000 are wrong in English, 0.8 more syllables per 10,000 in Korean. Pages that loop are read up to three times, so their answers come late.
+- **Fast mode changes the image.** Counted on the INT8 build of the earlier checkpoint, 1.3 more words per 10,000 are wrong in English, 0.8 more syllables per 10,000 in Korean. Pages that loop are read up to three times, so their answers come late.
 - **No vLLM factor for fast mode yet.** Its page preparation would also work in front of vLLM. The one run so far (185.3 s) shared the GPU with another job, so it gives no fair factor, and the speedups cover only the other two versions.
 - **The CPU was shared.** Other jobs ran during the measurements, and vLLM leans on the CPU: the same setup took 253 s when the CPU was full. On an idle server it may beat 203.1 s.
 - **One model, one GPU type.** Fixed prompt, one page per request, A100 80 GB. Another model or GPU needs new kernels, which [we can build for you](#your-gpu-your-model).

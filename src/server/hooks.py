@@ -1,8 +1,8 @@
-"""Replacements inside the decode step, off by default.  Without hooks one.py uses ladder.Parent / ladder.View, the exact call sequence of src/server.py (tokens identical, tested).
+"""Replacements inside the decode step, off by default.  Without hooks one.py uses ladder.Parent / ladder.View, the exact call sequence of the first server (tokens identical, tested).
   split : 1024 -> 7168 products as 6912 + 256 columns (cuBLAS sawtooth)            another cuBLAS kernel
-  gdnz  : one GDN kernel without commit pass, fp16 state + residual                src/zb/gdn-decode/gdnz2.py
-  head  : lm_head by certified search, target rows and drafter rows                src/zb/head
-All of them change bf16 rounding or its order: judge by teacher forcing (bench/zb_system_tf.py) and score, never by token equality.  Kernels are loaded from frozen copies (vendor.py)."""
+  gdnz  : one GDN kernel without commit pass, fp16 state + residual                gdnz2.py
+  head  : lm_head by certified search, target rows and drafter rows                src/kernels/head-*
+All of them change bf16 rounding or its order: judge by teacher forcing and score, never by token equality.  Kernels are loaded from frozen copies (vendor.py)."""
 import hashlib, math, sys, torch, torch.nn.functional as F
 from pathlib import Path
 from spec_engine import SP, FU, FEAT, bf
@@ -27,7 +27,7 @@ def split_linear(tiles=54):
 
 AZ, AF = ('K8', 'V8', 'SC'), ('KH', 'KL', 'V8', 'SK', 'SV', 'VM', 'SM', 'NM')      # buffers of attnz2 / attnf, one row per slot
 keys = lambda a: AF if 'NM' in a else AZ
-EXACT = ((224, 'attnz8', 3072), (112, 'attnz8', 2048), (80, 'attnz7', 3072), (48, 'attnz7', 2048), (24, 'attnz7', 1024), (0, 'attnz4s1', 512))      # exact attention at T 8: slots per call from, library, rows per chunk (released by the attention author, 2026-12-23 01:17; same state in all three)
+EXACT = ((224, 'attnz8', 3072), (112, 'attnz8', 2048), (80, 'attnz7', 3072), (48, 'attnz7', 2048), (24, 'attnz7', 1024), (0, 'attnz4s1', 512))      # exact attention at T 8: slots per call from, library, rows per chunk (same state in all three)
 GZ = ('SH', 'SL', 'LK', 'LD', 'LW', 'CV', 'HB', 'RC'); rows = lambda k: 1 if k == 'CV' else 16       # buffers of gdnz2 and their rows per slot
 _ix = {}
 def ix(name, dev):      # gdnz2.tiles / untile copy their index table from the host at EVERY call (the argument of setdefault is always evaluated), and that copy waits for the GPU queue: keep the table on the device
@@ -47,7 +47,7 @@ def z_read(y, b, pos, KL, CR):
 
 
 def gz_load(gz, y, b, S, conv, n):
-    """GdnzState.load without its torch.tensor(..., device): that call waits for the whole GPU queue, 18 times per page (190 ms per page under foreign load).  Same values, checked by bench/zb_system_rungs.py"""
+    """GdnzState.load without its torch.tensor(..., device): that call waits for the whole GPU queue, 18 times per page (190 ms per page under foreign load).  Same values, checked"""
     t = tiles(S.float()); h = t.half(); u = slice(b * 16, b * 16 + 16); y['SH'][u] = h; y['HB'][u, 0] = n; y['HB'][u, 1] = 0
     if gz.res: y['SL'][u] = ((t - h.float()) * 4096).half()
     for i in range(3): y['CV'][b, (n - 3 + i) % gz.CR] = conv[:, i]
@@ -86,7 +86,7 @@ class HParent(Parent):
         if s.gz is None: return super().load_slot(b, cache, tok, delta, feats)
         from tri_attn import quant8
         for y, c, ty in zip(s.ly, cache.layers, s.types):
-            if ty != 'linear_attention' and 'a' in y: import attnz, types as ty_; n = c.keys.shape[2]; (__import__('attnf').AttnFState if 'NM' in y['a'] else attnz.AttnState).load(ty_.SimpleNamespace(dev='cuda'), y['a'], b, c.keys[0].to(bf), c.values[0].to(bf))       # the author's own loader: reference for slotio
+            if ty != 'linear_attention' and 'a' in y: import attnz, types as ty_; n = c.keys.shape[2]; (__import__('attnf').AttnFState if 'NM' in y['a'] else attnz.AttnState).load(ty_.SimpleNamespace(dev='cuda'), y['a'], b, c.keys[0].to(bf), c.values[0].to(bf))       # the loader of attnz / attnx: reference for slotio
             elif ty != 'linear_attention':
                 n = c.keys.shape[2]
                 for c8, cs, c16 in ((y['K8'], y['KS'], c.keys), (y['V8'], y['VS'], c.values)): q8, sc = quant8(c16[0].transpose(0, 1).to(bf)); c8[b, :n] = q8; cs[b, :n] = sc
@@ -102,8 +102,8 @@ class HParent(Parent):
         import numpy as np; io, f = s.io, 'NM' in s.ly[3]['a']; S0, C0 = torch.zeros(16, 128, 128, device='cuda'), torch.zeros(6144, 3, device='cuda', dtype=bf); x2, x1 = torch.zeros(2, 4, 256, device='cuda', dtype=bf), torch.zeros(2, 4, 128, device='cuda', dtype=bf); zl, al = [y['z'] for y in s.ly if 'z' in y], [y['a'] for y in s.ly if 'a' in y]; arr = lambda g: np.array([[*g(b)] for b in range(s.B)], np.int64)
         s.tb = dict(g=arr(lambda b: (io.gdn(z, b, S0, C0, 3, s.gz) for z in zl)), k=arr(lambda b: ((io.rowsf if f else io.rowsz)(x2, a, b, v) for a in al for v in (0, 1))), x=arr(lambda b: (io.rowsz(x1, y, b, v) for y in s.xl for v in (0, 1))), m=arr(lambda b: (io.meanjob(a, b, 0, 1) for a in al)) if f else None, f=f)
 
-    # shapes of the products at loading: a row must get the same bits in every page group.  cuBLAS rounds a row differently depending on the number of rows (bench/zb_system_padtest.py), so image rows are padded with zeros to
-    # a multiple of QI, at least QM (bench/zb_system_groupload.py 2026-12-22: the image rows of a page loaded alone differed, in groups of 2 to 6 they did not, whatever QI), and context rows always to QC pages.
+    # shapes of the products at loading: a row must get the same bits in every page group.  cuBLAS rounds a row differently depending on the number of rows, so image rows are padded with zeros to
+    # a multiple of QI, at least QM (the image rows of a page loaded alone differed, in groups of 2 to 6 they did not, whatever QI), and context rows always to QC pages.
     # QI = QC = 0: products over exactly the rows of the group, as in all releases up to new8 / f3
     QI, QC, QM = 256, 8, 4096
     def rows_of(s, x, m):
@@ -161,7 +161,7 @@ class HParent(Parent):
 
     def set_image_slot(s, b, feat):
         if s.xl is None: return super().set_image_slot(b, feat)
-        import attnx, types as ty_; D = s.D; n = min(feat.shape[0], s.icap); ie = D.ifn(D.ifuse(feat[:n].to(bf))); me = ty_.SimpleNamespace(dev='cuda', L=s.xl[0]['K8'].shape[2])       # the author's own loader: reference for slotio
+        import attnx, types as ty_; D = s.D; n = min(feat.shape[0], s.icap); ie = D.ifn(D.ifuse(feat[:n].to(bf))); me = ty_.SimpleNamespace(dev='cuda', L=s.xl[0]['K8'].shape[2])       # the loader of attnz / attnx: reference for slotio
         for y, x in zip(s.xl, D.xa): k, v = (t[0].transpose(0, 1).contiguous().to(bf) for t in x.kv(ie)); attnx.CrossState.load(me, y, b, k, v)
         s.culn[b:b + 1] = n
 
@@ -201,7 +201,7 @@ class HParent(Parent):
 
 class Rows64:
     """The head search in whole 64-row blocks.  One warp of the scan kernel covers 4 groups of 16 rows, but checks only the first one against the row count and writes all four, so with M % 64 != 0 it writes up to
-    48 rows (330 KB) past its output (found 2026-12-22: illegal address at 8 slots, silent at 16 and 32).  plug.DraftHead pads to 16 only; every rung but 256 and 128 needs more.  Padding rows repeat real rows: a zero
+    48 rows (330 KB) past its output (illegal address at 8 slots, silent at 16 and 32).  plug.DraftHead pads to 16 only; every rung but 256 and 128 needs more.  Padding rows repeat real rows: a zero
     row would have every token in range and go through the slow exact pass."""
     def __init__(s, e, t, exact):
         import head as HD; s.e, s.exact, s.n = e, exact, e.B * (e.T if exact else e.T - 1); q = math.lcm(64, e.T) if exact else 64; s.M = -(-s.n // q) * q;      # whole 64-row blocks and, for the verify rows, whole slots
@@ -231,9 +231,9 @@ class HView(View):
             for k in kd: del P.ly[i][k], s.ly[i][k]
             P.ly[i]['a'] = y; s.ly[i]['a'] = {k: (v[a:z] if k in keys(y) else v) for k, v in y.items()}
         if a0 and 'attnf' in P.hooks:
-            import attnf; P.aflib = getattr(P, 'aflib', None) or attnf.Lib(attnf.HERE/'build/attnf2_lib.so' if P.f2 else None); s.PA = None; s.az = attnf.AttnFState(b, P.L, s.ct, s.st, s.len, s.delta, TM=T, ch=P.fch if b <= 32 else 4096, eps=P.eps, lib=P.aflib, act=s.act)      # by default the same chunk on every rung: near rounds are chosen from the weight inside a chunk, so with other chunks a page's text would depend on the moment at which the server steps down (attention author, 18:14)
+            import attnf; P.aflib = getattr(P, 'aflib', None) or attnf.Lib(attnf.HERE/'build/attnf2_lib.so' if P.f2 else None); s.PA = None; s.az = attnf.AttnFState(b, P.L, s.ct, s.st, s.len, s.delta, TM=T, ch=P.fch if b <= 32 else 4096, eps=P.eps, lib=P.aflib, act=s.act)      # by default the same chunk on every rung: near rounds are chosen from the weight inside a chunk, so with other chunks a page's text would depend on the moment at which the server steps down
         elif a0:
-            import attnz; P.azlib = getattr(P, 'azlib', None) or (attnz.Lib(attnz.HERE/'build/attnz4s1_lib.so') if P.z4 else attnz.Lib()); s.PA = None      # rows per chunk as measured by its author: 2048 from 128 slots, 1024 at 64, 512 at 16
+            import attnz; P.azlib = getattr(P, 'azlib', None) or (attnz.Lib(attnz.HERE/'build/attnz4s1_lib.so') if P.z4 else attnz.Lib()); s.PA = None      # rows per chunk as measured: 2048 from 128 slots, 1024 at 64, 512 at 16
             zl, ch = P.azlib, 2048 if b >= 128 else 1024 if b >= 48 else 512
             if P.z8: nm, ch = next((l, c) for lo, l, c in EXACT if b >= lo); P.azl = getattr(P, 'azl', {}); P.azl[nm] = zl = P.azl.get(nm) or attnz.Lib(attnz.HERE/f'build/{nm}_lib.so')
             s.az = attnz.AttnState(b, P.L, s.ct, s.st, s.len, s.delta, TM=T, ch=ch, lib=zl, act=s.act)
@@ -246,7 +246,7 @@ class HView(View):
         elif s0: import gdnz2; s.gz = gdnz2.GdnzState(b, T, KL=P.gz.KL, res=True, lib=P.gz.lib, pos=s.len, act=s.act); s.gz.CR = P.gz.CR      # one conv ring for all rungs: its size follows the largest T of the ladder
         s.xz = s.dhd = None
         if P.xl is not None:
-            import attnx; P.axlib = getattr(P, 'axlib', None) or attnx.Lib(); s.XA = None; s.xl = [{k: (v[a:z] if k in AZ else v) for k, v in y.items()} for y in P.xl]      # rows per chunk as measured by its author: 1024 for a half of 128 slots ... see docs/zero/attn-decode.md
+            import attnx; P.axlib = getattr(P, 'axlib', None) or attnx.Lib(); s.XA = None; s.xl = [{k: (v[a:z] if k in AZ else v) for k, v in y.items()} for y in P.xl]      # rows per chunk as measured: 1024 for a half of 128 slots
             s.xz = attnx.CrossState(b, P.xl[0]['K8'].shape[2], KM=s.Kb, ch=2048 if 96 <= b <= 128 else 1024 if b >= 48 else 512, lib=P.axlib, len=s.culn, act=s.act)
         if 'split' in P.hooks: s.lin = split_linear()
         if 'head' in P.hooks:
@@ -255,8 +255,8 @@ class HView(View):
                 d = lib('sel'); __import__('os').environ.setdefault('ZB_NOBUILD', '1'); import hook, select_gpu; select_gpu.pair_table.__defaults__ = (str(d/'sel_pairs.npz'),); P.selw = getattr(P, 'selw', None) or torch.load(d/('sel_w2.pt' if (d/'sel_w2.pt').exists() else 'sel_w.pt'), weights_only=False); hook.Selector = (lambda *a, **k: select_gpu.Selector(*a, **dict(k, kernel='sel2'))) if (d/'sel2.cu').exists() else select_gpu.Selector;      # sel2: no sum depends on the order of the warps
                 assert T in P.selw, f'no selector weights for T {T}'; hook.attach(s, P.selw[T])
 
-        if 'gemm8' in P.hooks: assert 'gemm' not in P.hooks; lib('gemm'); import gemm_hook; gemm_hook.attach8(s)      # int8 line: in, q/k/v, gate + up in int8 with calibrated weights (version of vendor part gemm made from src/zb/gemm/release8)
-        if 'gemm' in P.hooks: lib('gemm'); import gemm_hook; gemm_hook.attach(s)      # verify chain with the products of the GEMM area: norms, products and SwiGLU fused, same roundings, other order of the sums
+        if 'gemm8' in P.hooks: assert 'gemm' not in P.hooks; lib('gemm'); import gemm_hook; gemm_hook.attach8(s)      # int8 line: in, q/k/v, gate + up in int8 with calibrated weights (version of vendor part gemm made from an INT8 release)
+        if 'gemm' in P.hooks: lib('gemm'); import gemm_hook; gemm_hook.attach(s)      # verify chain with the products of the GEMM kernels: norms, products and SwiGLU fused, same roundings, other order of the sums
         if 'draft' in P.hooks:      # drafter step in 39 instead of 117 launches (area metal); needs head and attnx, replaces the compiled _draft_rope; ends in s.dhd like today's, so the selector fits behind it
             assert {'head', 'attnx'} <= set(P.hooks); lib('gemm'); lib('metal'); import dropin, draft as DR; s.dr = DR.Draft(s.D, s.dw, b, s.Kb, T, s.RL, products=dropin.BodyProducts(b * s.Kb)); s._draft = lambda: s.dr(s)
 

@@ -45,7 +45,7 @@ class Lib:
 
 
 class TorchLib:
-    """same calls through a torch extension (gdnz_ext.cu), built on first use like engine.ext but in src/zb/gdn-decode/build/ext"""
+    """same calls through a torch extension (gdnz_ext.cu), built on first use like engine.ext but in build/ext"""
     def __init__(s):
         import os; os.environ['TORCH_CUDA_ARCH_LIST'] = os.environ.get('OCR_ARCH', '8.0'); from torch.utils.cpp_extension import load
         d = HERE / 'build/ext'; d.mkdir(parents=True, exist_ok=True); s.m = load('gdnz_ext', [str(HERE / 'gdnz_ext.cu')], build_directory=str(d), extra_cuda_cflags=['-O3', '--use_fast_math', '-std=c++20'], extra_cflags=['-O3', '-std=c++20'])

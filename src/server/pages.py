@@ -1,5 +1,5 @@
 """From an HTTP body to a page that can be prefilled.  Host: JSON, base64, PNG -> pinned uint8.  GPU (side stream, ahead of time): upload, resize, normalise,
-patch order, ink map.  Host again: keep set of the token-dropping policy.  Everything is bit-identical to the HF processor (docs/zero/system.md 3)."""
+patch order, ink map.  Host again: keep set of the token-dropping policy.  Everything is bit-identical to the HF processor."""
 import ctypes, queue, sys, threading, numpy as np, torch, cv2, msgspec, pybase64
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(R/'src/server')]
@@ -67,8 +67,8 @@ class Prompt:
 
 class Pixels:
     """Pool of pixel buffers on the GPU (57 MB for an average page).  Taking them from PyTorch's allocator for every page costs the launching thread 37 ms per page when the process is at its memory limit (server tests in 2 units), 0.13 ms with
-    room to spare (ZBFULL_i8): a safeguard, not the reason for the 18 ms per page of the timed runs, that were the tables below.  All buffers have (nearly) the same size: with one size per page the resize had to wait for the
-    reader of the only buffer that was large enough about 50 times per run although others were free (2026-12-23).  A buffer comes back with an event of the stream that read it and is given out again when that event has passed."""
+    room to spare: a safeguard, not the reason for the 18 ms per page of the timed runs, that were the tables below.  All buffers have (nearly) the same size: with one size per page the resize had to wait for the
+    reader of the only buffer that was large enough about 50 times per run although others were free.  A buffer comes back with an event of the stream that read it and is given out again when that event has passed."""
     def __init__(s, most=40): s.free, s.made, s.most = [], 0, most
     def get(s, n, stream):      # -> [capacity in patches, tensor, event]
         ok = [i for i, x in enumerate(s.free) if x[0] >= n]; done = [i for i in ok if x_done(s.free[i][2])]
@@ -90,7 +90,7 @@ class Prep:
 
     def tables(s, H, W, Ho, Wo):
         """resize tables of an original page size (224 different ones on the 1,403 olmOCR pages).  Copied through pinned memory on the side stream: .cuda() of ordinary memory waited until everything queued on the card was done, 174 ms for
-        every new size and 39 s per run (27 ms per page, timers of ZBFULL_i8, 2026-12-22); after that the card had nothing to do until the host had launched the next step"""
+        every new size and 39 s per run (27 ms per page, measured); after that the card had nothing to do until the host had launched the next step"""
         if len(s.tab) > 4000: s.tab.clear()          # memory of the side stream, reused in its order
         for k in ((W, Wo), (H, Ho)):          # per side: fitted pages have many different sizes, their sides repeat
             if k not in s.tab:

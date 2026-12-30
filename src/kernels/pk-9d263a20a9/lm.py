@@ -138,7 +138,7 @@ class NativeLM:
         a.K8, a.V8, a.KS, a.VS = (t.data_ptr() for t in (s.K8, s.V8, s.KS, s.VS))
 
     def set_int8(s, mode=1, const=None, weights='gptq'):
-        """int8 products (approximate: teacher-forced misses at the bf16 noise floor, src/zb/gemm/i8_recipe.py). mode: 0 off, 1 = in_proj, q/k/v and gate + up, 2 = out_proj, 4 = down_proj, 7 = all (4 needs 1).
+        """int8 products (approximate: teacher-forced misses at the bf16 noise floor, i8_recipe.py). mode: 0 off, 1 = in_proj, q/k/v and gate + up, 2 = out_proj, 4 = down_proj, 7 = all (4 needs 1).
         const: {(layer, 'in' | 'up' | 'out' | 'down'): constant per input channel} or None = the file I8. weights: 'gptq' = calibrated integers (zbk.py: file I8W for in and up; with mode 2 or 4 also I8WO for out and down), 'round' = all weights rounded to the nearest integer. Used for whole pages only; continuations (verify), runs with the constant prompt block, segments or skipped rows stay in bf16."""
         assert not (mode & 4) or mode & 1; s.i8on = mode > 0
         if not mode: return

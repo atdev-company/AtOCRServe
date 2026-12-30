@@ -15,7 +15,7 @@ import heapq, time
 class Scheduler:
     def __init__(s, B, sizes, backend, lag=1, cap=12, burst_every=0, group=1, step_first=True):
         """cap: pages admitted per tick at most;  group: wait until this many slots are free (fewer if fewer pages wait): the prefill of 6 pages in one pass costs little more
-        than that of 4 alone, and a slot that idles for a few steps costs 1 % of the decode part (bench/zb_system_sim4.py)"""
+        than that of 4 alone, and a slot that idles for a few steps costs 1 % of the decode part"""
         assert max(sizes) == B; s.B, s.sizes, s.be, s.lag, s.cap, s.be_every, s.group = B, sorted(sizes), backend, lag, cap, burst_every, group; s.step_first = step_first
         s.slots = [None] * B; s.free = list(range(B)); s.step_no = 0; s.inflight = []; s.live = 0; s.moves = s.compactions = 0; s.log = []; s.test_moves = set()      # test_moves: step numbers at which every live slot is moved to a free one (test of be.move; kernels stay the same)
 
@@ -40,7 +40,7 @@ class Scheduler:
         """pend: list of waiting requests (consumed from the front).  Launches prefills + one step; returns finished [(req, result)]."""
         out = []; adm = []; n_adm = 0
         go = len(s.free) >= min(s.group, len(pend))
-        n = min(len(s.free), len(pend), s.cap); n -= n % s.group if n > s.group and len(pend) >= s.group else 0      # whole groups: with 7 free slots, 6 pages and then a single one cost 13 ms and an empty card more than waiting for the next group (46 times per run, 2026-12-22)
+        n = min(len(s.free), len(pend), s.cap); n -= n % s.group if n > s.group and len(pend) >= s.group else 0      # whole groups: with 7 free slots, 6 pages and then a single one cost 13 ms and an empty card more than waiting for the next group (46 times per run)
         while go and len(adm) < n: b = heapq.heappop(s.free); adm.append((pend.pop(0), b))
         def admit():
             for r, b in adm: s.slots[b] = (r, s.step_no); s.live += 1         # flags of steps before this one say nothing about the new request

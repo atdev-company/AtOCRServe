@@ -1,4 +1,4 @@
-// Primitives of draft.cu and stream.cu, for the GPU and (-DHOST) for the fiber emulation of the GDN area (src/zb/gdn-decode/cuda_host_shim.h), which runs the same kernel source on the CPU.
+// Primitives of draft.cu and stream.cu, for the GPU and (-DHOST) for the fiber emulation of the GDN kernels (cuda_host_shim.h), which runs the same kernel source on the CPU.
 #pragma once
 #ifndef HOST
 #include <cuda_runtime.h>

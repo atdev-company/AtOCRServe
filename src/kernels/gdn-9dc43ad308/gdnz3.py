@@ -1,4 +1,4 @@
-"""gdnz3 (verified on the GPU, docs/zero/gdn-decode.md section 4): gdnz2 plus packed rows and calls that serve a prefix of the slots.
+"""gdnz3 (verified on the GPU): gdnz2 plus packed rows and calls that serve a prefix of the slots.
 
     z = GdnzState(B, pos=engine.len)              # residual rb = 16 bits per value of S (4 or 8 save memory, not time; 0 drifts on long pages). ONE allocation for the largest rung; ring geometry fixed (KL 32, CR 16), so T, packing and rung may change every step
     z.verify(y, x, O, ns=128)                     # fixed T: slots 0..127, x [128*T, 8224], T = rows / ns (1..8)

@@ -82,7 +82,7 @@ _TAB = None
 
 
 def best(M, K, N, epi=0, al=0):
-    """Configuration for a shape: measured by bench/zb_gemm_table.py when available, else the planner's first grid. -> dict(plan, stg, pf, al) for gemm() / head_argmax()."""
+    """Configuration for a shape: from a measured table when available, else the planner's first grid. -> dict(plan, stg, pf, al) for gemm() / head_argmax()."""
     global _TAB
     import json
     if _TAB is None: f = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../results/ZB/gemm/table.json'); _TAB = json.load(open(f)) if os.path.exists(f) else {}

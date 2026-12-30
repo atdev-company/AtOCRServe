@@ -1,5 +1,5 @@
 """GPU page preprocessing that is bit-identical to the HF image processor (torchvision uint8 antialiased bicubic -> /127.5 - 1 -> patches).
-CPU part: only the resampling tables (cached per size pair).  GPU part: src/zb/system/pp.cu (two integer passes + table look-up + patch order)."""
+CPU part: only the resampling tables (cached per size pair).  GPU part: pp.cu (two integer passes + table look-up + patch order)."""
 import math, functools, numpy as np, torch
 
 

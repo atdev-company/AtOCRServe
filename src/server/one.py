@@ -1,10 +1,10 @@
-"""One-process OCR server (docs/zero/system.md): no MPS, no worker processes, no IPC, one GPU time line.
+"""One-process OCR server: no MPS, no worker processes, no IPC, one GPU time line.
   host  : HTTP thread -> pool (JSON, base64, PNG -> pinned uint8)                               pages.py
   GPU   : [resize ... ahead of time on a side stream]  [prefill -> slot]*  [decode graph of the current rung]  [loop burst every 4th step]
   state : one Parent (B slots) + a ladder of CUDA graphs over it                                 ladder.py
-  order : slots, rungs, late completion flags, compaction                                        slotsched.py (tested on the CPU: bench/zb_system_schedtest.py)
-Same HTTP API as src/server.py.   python one.py --port 8300 --B 256 --prefill native --drop 10:1:f --loops 1
---prefill hf --B 256 (or --B 128 --rungs 128:4:1, same kernels) reproduces the tokens of src/server.py --B 256 --T 4."""
+  order : slots, rungs, late completion flags, compaction                                        slotsched.py
+Same HTTP API as the first server.   python one.py --port 8300 --B 256 --prefill native --drop 10:1:f --loops 1
+--prefill hf --B 256 (or --B 128 --rungs 128:4:1, same kernels) reproduces the tokens of the first server --B 256 --T 4."""
 import sys, os, json, time, argparse, threading, queue, asyncio
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(R/'src'), str(R/'src/server')]; os.environ.setdefault('KV8', '1')
@@ -29,7 +29,7 @@ from prebuilt import prebuilt
 from loops import loop_end, count_end
 from transformers import AutoConfig, AutoModelForImageTextToText, AutoProcessor
 from safetensors.torch import load_file
-torch.set_grad_enabled(False); pc = time.perf_counter; sys.setswitchinterval(2e-4)      # a precaution without a measured effect: next to the real front end work at 60 pages/s the launching thread waits 0.15 ms per tick for the interpreter lock with either interval (bench/zb_system_giltest.py)
+torch.set_grad_enabled(False); pc = time.perf_counter; sys.setswitchinterval(2e-4)      # a precaution without a measured effect: next to the real front end work at 60 pages/s the launching thread waits 0.15 ms per tick for the interpreter lock with either interval
 torch.set_num_threads(a.threads); torch._dynamo.config.recompile_limit = 256; torch._dynamo.config.accumulated_recompile_limit = 4096       # default 8 variants per function: with eight rungs the later ones silently ran the drafter uncompiled
 pr = AutoProcessor.from_pretrained(MODEL); tok = pr.tokenizer; cfg = AutoConfig.from_pretrained(MODEL); eos = json.load(open(MODEL + '/generation_config.json'))['eos_token_id']; eos = eos if isinstance(eos, list) else [eos]; EOS = set(eos); IMG = cfg.image_token_id; types = cfg.text_config.layer_types
 sd = {k: v.cuda() for k, v in load_file(MODEL + '/model.safetensors').items()}; hf = None
@@ -76,7 +76,7 @@ def reread(r, k):           # thread of its own: it may have to wait for an imag
         if hasattr(r, 'race'): race(r, k, None)
         else: finish(r, r.first)          # the first text is still an answer
 
-def deliver(r, h):          # an error in answer() must reach the client: the pool would swallow it and the request would wait for ever (2026-12-23)
+def deliver(r, h):          # an error in answer() must reach the client: the pool would swallow it and the request would wait for ever
     try: answer(r, h)
     except BaseException as e: import traceback; traceback.print_exc(); sys.stderr.flush(); r.loop.call_soon_threadsafe(r.fut.set_exception, RuntimeError(f'{type(e).__name__}: {e}'))
 
@@ -206,7 +206,7 @@ def guard():
 assert not a.reread or a.loops == 2, '--reread needs --loops 2'
 dec = Decoder(a.ahead + a.workers + a.cap + 10, a.maxtok, a.maxpix * 10**6, a.fit, keep=bool(a.reread)); pool = ThreadPoolExecutor(a.workers); dpool = ThreadPoolExecutor(2); rpool = ThreadPoolExecutor(1)
 rows_c, rows_l, ptok = {}, threading.Lock(), Prompt(AutoProcessor.from_pretrained(MODEL), IMG)      # a tokenizer of its own: that of the engine thread is not shared
-def take(body):      # pool thread: decode and check in ONE job.  Two jobs per request stop the server under load: all workers wait in the decoder for image buffers whose owners wait for a worker (found by the server test with 128 requests, 2026-12-23)
+def take(body):      # pool thread: decode and check in ONE job.  Two jobs per request stop the server under load: all workers wait in the decoder for image buffers whose owners wait for a worker (found by the server test with 128 requests)
     r = dec(body)
     try:
         with rows_l:      # prompt tokens besides the image, counted once per text
@@ -216,7 +216,7 @@ def take(body):      # pool thread: decode and check in ONE job.  Two jobs per r
         if n > a.icap or n + t + r.maxtok + 8 * TM >= L: raise ValueError(f'page too large: {n} image tokens (limit {a.icap}, about {a.icap * 1024 / 1e6:.1f} million pixels); {n + t} prompt tokens and max_tokens {r.maxtok} together must stay below {L - 8 * TM}; scale the image down or start the server with larger --icap and --pcap')
     except BaseException: dec.pins.put(r.pin); raise
     return r
-async def chat(q):      # until new11 / i5 a wrong request was answered with 500 and a page above the limit ended the whole server
+async def chat(q):      # in earlier versions a wrong request was answered with 500 and a page above the limit ended the whole server
     loop = asyncio.get_running_loop(); body = await q.read()
     try: r = await loop.run_in_executor(pool, take, body)
     except Exception as e: return web.json_response(dict(error=dict(message=(str(e) if str(e).startswith(('page too large', 'image file too large')) else f'the last message needs one image as a base64 data address and a text; {type(e).__name__}: {e}')[:400], type='invalid_request_error', code=400)), status=400)

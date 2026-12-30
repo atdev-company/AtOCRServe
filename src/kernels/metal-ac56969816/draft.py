@@ -1,4 +1,4 @@
-"""Drafter step with merged kernels (draft.cu): rope drafter with image cross-attention, decode path of src/zb/system/hooks.py HView._draft_rope.  41 launches instead of 123 (cuBLAS adds up to 18 reduce kernels at few rows).
+"""Drafter step with merged kernels (draft.cu): rope drafter with image cross-attention, decode path of hooks.py HView._draft_rope.  41 launches instead of 123 (cuBLAS adds up to 18 reduce kernels at few rows).
 
     d = Draft(D, dw, B, K, T, RL)         # once per rung: D = Drafter, dw = its norm weights (SpecDecoder.dw), RL = rows of the feature ring
     d(view)                               # view: tok len act dk dv stamp rc rs xz xl dhd drafts; writes view.drafts[:, :T-1]
@@ -33,7 +33,7 @@ def weights(D, dw):      # once per drafter, shared by all rungs
 
 class Draft:
     def __init__(s, D, dw, B, K, T, RL, fused=None, path=None, products=None):
-        """fused: module with resnorm / swiglu (src/csrc/fused.cu), default: spec_engine.FU.  products: BodyProducts(B * K) of the GEMM area (src/zb/gemm/dropin.py): fastest product per size, SwiGLU fused"""
+        """fused: module with resnorm / swiglu (src/csrc/fused.cu), default: spec_engine.FU.  products: BodyProducts(B * K) of the GEMM kernels (dropin.py): fastest product per size, SwiGLU fused"""
         if fused is None: from spec_engine import FU as fused
         s.FU, s.l, s.D, s.dw, s.B, s.K, s.T, s.RL, s.w = fused, lib(path), D, dw, B, K, T, RL, weights(D, dw); assert K in (4, 8) and RL + K <= 80 and T <= K; R = B * K; z = lambda *a: torch.zeros(*a, device='cuda', dtype=bf)
         s.x, s.n, s.o, s.oo, s.sw, s.h = z(R, 1024), z(R, 1024), z(R, 1024), z(R, 1024), z(R, D.layers[0].dn.weight.shape[1]), z(B * (T - 1), 1024); s.rest = (s.w['mask'] + s.w['pos'][1:K].to(bf)).contiguous(); s.w0 = dw['ly'][0][0]; s.P = products

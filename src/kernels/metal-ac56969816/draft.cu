@@ -1,4 +1,4 @@
-// Merged kernels of the block drafter (src/drafter.py, rope variant), decode path of src/zb/system/hooks.py _draft_rope:
+// Merged kernels of the block drafter (src/drafter.py, rope variant), decode path of hooks.py _draft_rope:
 //   dsetup: x = [emb(tok) + pos0 ; mask + pos_i], n = RMSNorm(x) * w                                         replaces ~8 launches
 //   dattn:  y = [q | k | v] of the block rows (one product) -> q/k norm, rope, attention of the K block rows over the valid ring rows (stamp in [len - C, len)) and the block rows themselves -> o [rows][1024]
 //           replaces q/k norms and ropes, four index writes, five mask kernels and flash-attention. Block rows are NOT written into the ring: nobody reads them after this step.

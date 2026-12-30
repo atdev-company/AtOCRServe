@@ -1,4 +1,4 @@
-"""gdnz9: the exact GDN kernel gdnz3 as a pipeline (gdnz9_core.cuh). Same state (residual 16 bits), same arithmetic in the same order: outputs and state are bit-identical to gdnz3 (GPU, bench/zb_gdn-decode_same.py: 64 million
+"""gdnz9: the exact GDN kernel gdnz3 as a pipeline (gdnz9_core.cuh). Same state (residual 16 bits), same arithmetic in the same order: outputs and state are bit-identical to gdnz3 (GPU: 64 million
 outputs, 26,000 folds, T 1 to 8, prefixes of the slots, uneven rows), so the two can be exchanged between any two steps. Loads, moves and buffers of a slot stay as they are; the state object only has the queue CT in addition.
 CR (length of the conv ring) must be 16. A fixed number of blocks works through all heads and loads the data of the next head while it computes the current one. One kernel at a time per state object.
 

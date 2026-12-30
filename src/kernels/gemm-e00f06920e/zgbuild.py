@@ -1,10 +1,10 @@
-"""Tiny build helper of the gemm area: nvcc -> shared library with a C ABI, called through ctypes (no torch headers, compiles in seconds)."""
+"""Tiny build helper of the GEMM kernels: nvcc -> shared library with a C ABI, called through ctypes (no torch headers, compiles in seconds)."""
 import ctypes, hashlib, os, subprocess, sys, torch
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, 'build'); NVCC = '/usr/local/cuda/bin/nvcc'
 
 
 def lib(name, defs=(), extra=(), verbose=False):
-    """Compile src/zb/gemm/<name>.cu (cached by content hash of every .cu/.cuh here plus the flags) and return the ctypes library."""
+    """Compile src/kernels/gemm-*/<name>.cu (cached by content hash of every .cu/.cuh here plus the flags) and return the ctypes library."""
     os.makedirs(OUT, exist_ok=True); h = hashlib.sha1()
     for f in sorted(os.listdir(HERE)):
         if f == name + '.cu' or f.endswith('.cuh'): h.update(open(os.path.join(HERE, f), 'rb').read())
@@ -32,13 +32,13 @@ _C = None
 
 
 def tm(f, n=0, rep=0, reps=20):
-    """us per call of f: sum of per-kernel minima of CUPTI times (bench/zb_ktime.py), robust against foreign load."""
+    """us per call of f: sum of per-kernel minima of CUPTI times, robust against foreign load."""
     sys.path.insert(0, os.path.join(HERE, '../../../bench')); from zb_ktime import ktime; return T(ktime(f, reps)[0] * 1e3, 1), 1
 
 
 def tm_wall(f, n=8, rep=6, warm=2, graph=True, budget=5.):
     """us per call of f, n calls captured in one CUDA graph (no launch cost on the busy host). Foreign jobs use this GPU: a sample counts only when the
-    reference GEMM right before and right after it runs at its clean speed (src/zb/system/cleantime.py). No clean sample: plain minimum, printed with '?'."""
+    reference GEMM right before and right after it runs at its clean speed (cleantime.py). No clean sample: plain minimum, printed with '?'."""
     global _C
     import time
     if _C is None: sys.path.insert(0, os.path.join(HERE, '../system')); from cleantime import Clean, REF_MS; _C = Clean(); _C.lim = REF_MS * _C.tol

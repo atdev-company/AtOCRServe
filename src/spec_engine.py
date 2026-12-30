@@ -355,7 +355,7 @@ class SpecDecoder:
 
 class SpecMulti:
     """ns independent sub-engines (slices of the batch) stepped on ns CUDA streams inside one graph: the memory-bound kernels
-    (GDN verify, attention) of one slice overlap the GEMMs of the other. Measured +6~7% at B 64~128 with ns=2 (bench/t_dual.py)."""
+    (GDN verify, attention) of one slice overlap the GEMMs of the other. Measured +6~7% at B 64~128 with ns=2."""
     def __init__(s, subs):
         s.hs = subs; s.graph = None
 

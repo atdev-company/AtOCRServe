@@ -1,6 +1,6 @@
-"""Drop-in body products of the decode step (gemm area). One object per engine / CUDA stream; works eagerly and inside torch.cuda.graph.
+"""Drop-in body products of the decode step (GEMM kernels). One object per engine / CUDA stream; works eagerly and inside torch.cuda.graph.
 
-    from dropin import BodyProducts                     # sys.path must contain src/zb/gemm
+    from dropin import BodyProducts                     # sys.path must contain src/kernels/gemm-*
     P = BodyProducts(M, layers)                         # M = rows per step (slots * T, multiple of 16); layers = the engine's per-layer dicts (n1, w, o, n2, gu, dn)
     o = None
     for y in layers:
@@ -12,7 +12,7 @@
     # drafter: P.linear(x, W) = F.linear(x, W); P.ffn(x, gu, dn) = F.linear(silu(g) * u, dn) with g, u = F.linear(x, gu).chunk(2, -1); call P.prepare_weights(W, ..., ffn=[(gu, dn), ..]) once before
 
 h is [M, 1024] bf16 and is updated in place, exactly like FU.resnorm does. Same math and the same bf16 rounding points as today; only the order of the fp32 additions inside a product differs
-(relative error against fp32: identical to cuBLAS, see choice.json). choice.json (written by bench/zb_gemm_tune.py) says per M and unit which implementation is fastest on this GPU:
+(relative error against fp32: identical to cuBLAS, see choice.json). choice.json (measured) says per M and unit which implementation is fastest on this GPU:
 cuBLAS, cuBLAS split at a wave boundary of the 108 SMs, or the zg5 kernel with its work grid. Unknown M: the next larger tuned M decides, the grid is planned for the real M."""
 import json, os, sys, torch, torch._dynamo, torch.nn.functional as F
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [p for p in (HERE, os.path.join(HERE, '../..')) if p not in sys.path]
@@ -44,7 +44,7 @@ def cublas(a, w, split=()):
     return y
 
 
-PF = int(os.environ.get('ZG_PREFETCH', '0'))          # measured: no gain (bench/zb_gemm_pf.py), therefore off
+PF = int(os.environ.get('ZG_PREFETCH', '0'))          # measured: no gain, therefore off
 
 
 def norm(h, o, kg, w, n, impl, strips, nxt=None):

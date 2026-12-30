@@ -27,13 +27,13 @@ def hostlib(name):
     return ctypes.CDLL(str(so))
 
 
-I8W = ('i8_gptq.pt', '4b89925d8e5ecf4b')   # calibrated weights of the int8 option {(layer, HF module name): (integers int8 [N, K], scale per output [N], constant per input channel [K])}, gemm area
+I8W = ('i8_gptq.pt', '4b89925d8e5ecf4b')   # calibrated weights of the int8 option {(layer, HF module name): (integers int8 [N, K], scale per output [N], constant per input channel [K])}, GEMM kernels
 I8WO = ('i8_gptq_od.pt', '2d42fb75c1136ba2')   # the same for out_proj / o_proj and down_proj of the text model (modes 2 and 4 of NativeLM.set_int8)
 _c = {}
 
 
 def constants(name, sha):
-    """channel constants of the int8 option: a copy next to this file if there is one, else the gemm area's file. The hash belongs to the release: other constants are other results, so a changed file is an error"""
+    """channel constants of the int8 option: a copy next to this file if there is one, else the GEMM kernels' file. The hash belongs to the release: other constants are other results, so a changed file is an error"""
     if name in _c: return _c[name]
     import hashlib, io; f = next(p for p in (D/name, D/name) if p.exists()); b = f.read_bytes(); assert hashlib.sha256(b).hexdigest().startswith(sha), f'{f}: not the constants this release was tested with'
     _c[name] = torch.load(io.BytesIO(b), map_location='cpu', weights_only=False); return _c[name]
@@ -79,10 +79,10 @@ def warm(sec=2.0):
 _cl = None
 def btime(f, rep=4, warmup=2, budget=6.):
     """ms per call of f() on a GPU that other people may be using. A sample (>= 1.5 ms of work) counts only if the reference GEMM right before and after it runs at its clean speed
-    (src/zb/system/cleantime.py). Without any clean sample the value is scaled by the slowdown of the reference and flagged with a '~' (good for ratios only)."""
+    (cleantime.py). Without any clean sample the value is scaled by the slowdown of the reference and flagged with a '~' (good for ratios only)."""
     global _cl
     import sys, math, time
-    if os.environ.get('ZB_KT'):   # foreign load on the card: sum of per-kernel minima from CUPTI time stamps (bench/zb_ktime.py), no host gaps
+    if os.environ.get('ZB_KT'):   # foreign load on the card: sum of per-kernel minima from CUPTI time stamps, no host gaps
         sys.path.insert(0, str(D)); from zb_ktime import ktime as kt; return kt(f, int(os.environ['ZB_KT']))[0]
     if _cl is None:
         sys.path.insert(0, str(D)); from cleantime import Clean; _cl = Clean()

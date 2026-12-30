@@ -1,4 +1,4 @@
-"""Drop-in replacement for the HF forward of src/pf_worker.py: ViT + text prefill of several pages in one pass on hand-built kernels.
+"""Drop-in replacement for the HF forward of the first server: ViT + text prefill of several pages in one pass on hand-built kernels.
     pf = NativePrefill(MODEL, max_patches, max_tokens, max_pages)
     res = pf([x0, x1, ...])      x = processor output of one page (input_ids, pixel_values, image_grid_thw), single image
                                  optional x['keep']: indices of the merged (32x32 px) image tokens to keep, ascending; the others vanish from ViT and LM, all positions stay what they were.
@@ -14,7 +14,7 @@ FEAT = (4, 10, 16, 22, 24)
 
 class NativePrefill:
     def __init__(s, model, max_patches=40000, max_tokens=12500, max_pages=4, feat=FEAT, C=64, prompt=None, int8=None):   # prompt: entry of prompt_ops.pt (constant prompt block), see NativeLM.set_prompt
-        # int8: (text, vision) = mode sums of NativeLM.set_int8 and NativeViT.set_int8, approximate; (1, 7) is the recipe that passed the screen (docs/zero/prefill-kernels.md), +0.28 misses per 1,000; (7, 7) = out and down of the text model in int8 as well: withdrawn, not tested on the card. None: the environment variable ZB_PF_INT8='1,7', without it bf16
+        # int8: (text, vision) = mode sums of NativeLM.set_int8 and NativeViT.set_int8, approximate; (1, 7) is the recipe that passed the screen, +0.28 misses per 1,000; (7, 7) = out and down of the text model in int8 as well: withdrawn, not tested on the card. None: the environment variable ZB_PF_INT8='1,7', without it bf16
         sd = {}; [sd.update(load_file(f)) for f in glob.glob(model + '/*.safetensors')]
         s.v, s.m, s.feat, s.C = NativeViT(sd, max_patches), NativeLM(sd, max_tokens, max_pages), feat, C
         if prompt is not None: s.m.set_prompt(prompt)
@@ -63,7 +63,7 @@ class NativePrefill:
             Hl = H[-k:] if k == s.C else torch.cat([s.m.ops['F'][k - s.C:], H[-k:]]); out.append((lys, tok[p], s.m.delta[p], s.m.P[p], Hl, H[:-k]))   # missing positions of the window come from the constant block
         return out
 
-    def __call__(s, xs, const=None): s.launch(xs, const); return s.results(s.m.logits().argmax(-1).tolist())   # the system area replaces m.logits here (src/zb/system/pfill.py): keep .argmax(-1).tolist()
+    def __call__(s, xs, const=None): s.launch(xs, const); return s.results(s.m.logits().argmax(-1).tolist())   # the server replaces m.logits here (pfill.py): keep .argmax(-1).tolist()
 
     def start(s, xs, const=None):
         """Launch everything for one batch and return at once. The results are views of this object's buffers: whoever wants to start the next batch before finish() must first queue copies of them on the same stream

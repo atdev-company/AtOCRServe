@@ -1,6 +1,6 @@
-"""Prefill backends.  run([page, ..]) -> one result tuple per page, the tuple src/pf_worker.py sends: (layers, first token, rope delta, P, last C feature rows, image feature rows).
-HFBackend     : the model code of src/pf_worker.py, call by call (reference: tokens identical to src/server.py); with a policy it is zb_prefill.prefill, as in the accuracy runs.
-NativeBackend : src/zb/prefill-kernels NativePrefill, several pages per pass."""
+"""Prefill backends.  run([page, ..]) -> one result tuple per page, the tuple the first server sends: (layers, first token, rope delta, P, last C feature rows, image feature rows).
+HFBackend     : the model code of the first server, call by call (reference: tokens identical to the first server); with a policy it is zb_prefill.prefill, as in the accuracy runs.
+NativeBackend : src/kernels/pk-* NativePrefill, several pages per pass."""
 import contextlib, os, sys, torch
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]; bf = torch.bfloat16
@@ -32,7 +32,7 @@ class HFBackend:
         return out
 
 
-def pack(cache):            # src/pf_worker.py
+def pack(cache):            # the first server
     if isinstance(cache, list): return [(c[0], c[1].contiguous(), c[2].contiguous()) for c in cache]
     return [('g', l.conv_states[0].contiguous(), l.recurrent_states[0].contiguous()) if getattr(l, 'recurrent_states', None) and l.recurrent_states[0] is not None else ('a', l.keys.contiguous(), l.values.contiguous()) for l in cache.layers]
 
@@ -56,10 +56,10 @@ class OnGPU:                # stands in for the logits: NativePrefill calls .arg
 
 
 class NativeBackend:
-    OLD, SAFE = ('pk-933d33266c', 'pk-e857eb5b15'), 13900            # padded tokens per forward in these versions: they read past the buffer `raw` when a forward fills nearly all of max_tokens (the author names 13,968); the four longest olmOCR pages together have 14,128
+    OLD, SAFE = ('pk-933d33266c', 'pk-e857eb5b15'), 13900            # padded tokens per forward in these versions: they read past the buffer `raw` when a forward fills nearly all of max_tokens; the four longest olmOCR pages together have 14,128
     def __init__(s, model, feat, C, prompt, max_pages=6, max_patches=60000, max_tokens=19000, wait=True, int8=''):
         assert int8 in ('', '1,7', '1,23'), ('int8 products (text, vision): 1,7 is form A, 1,23 form B2 of docs/zero/int8.md; the kernels would also accept others, e.g. 7,7, but with weights nobody has measured', int8)
-        import os, vendor; d = vendor.path('pk'); s.version = vendor.check(d); assert not os.environ.get('ZB_PF_INT8'), 'int8 products are switched on by the option --pf8 only, so that every run records them'; kw = dict(int8=tuple(map(int, int8.split(',')))) if int8 else {}; print('prefill products:', f'int8 {int8}' if int8 else 'bf16', flush=True); sys.path.insert(0, str(d)); from prefill import NativePrefill; print('native prefill kernels:', s.version, flush=True)      # frozen copy, never the author's working directory
+        import os, vendor; d = vendor.path('pk'); s.version = vendor.check(d); assert not os.environ.get('ZB_PF_INT8'), 'int8 products are switched on by the option --pf8 only, so that every run records them'; kw = dict(int8=tuple(map(int, int8.split(',')))) if int8 else {}; print('prefill products:', f'int8 {int8}' if int8 else 'bf16', flush=True); sys.path.insert(0, str(d)); from prefill import NativePrefill; print('native prefill kernels:', s.version, flush=True)      # frozen copy
         s.pf = NativePrefill(model, max_patches, max_tokens, max_pages, feat=tuple(feat), C=C, **kw); s.pt, s.max_pages, s.MP, s.MT = prompt, max_pages, max_patches, min(max_tokens, s.SAFE) if s.version in s.OLD else max_tokens; s.overflows = 0; s.wait = wait; s.nbad = torch.zeros(1, dtype=torch.int32, device='cuda'); lg = s.pf.m.logits
         if not wait: s.pf.m.logits = lambda: OnGPU(lg())
     def fits(s, ps): pad = lambda n: -(-n // 16) * 16; return sum(pad(p.Ho * p.Wo // 256) for p in ps) <= s.MP and sum(pad(s.tensor(p.text, p.Ho * p.Wo // 1024).shape[1]) for p in ps) <= s.MT
@@ -69,7 +69,7 @@ class NativeBackend:
             if len(c) > 512: c.clear()
             c[k] = torch.tensor([s.pt.ids(text, n)])
         return c[k]
-    def warm(s, p):      # tables that depend on the page size only, made while the card is busy: with fitted pages nearly every page has a size of its own, and 2 to 3 ms per page were spent between the last step and the prefill (2026-12-23)
+    def warm(s, p):      # tables that depend on the page size only, made while the card is busy: with fitted pages nearly every page has a size of its own, and 2 to 3 ms per page were spent between the last step and the prefill
         s.tensor(p.text, p.Ho * p.Wo // 1024); s.pf.v.grid(p.Ho // 16, p.Wo // 16)
     def run(s, ps):
         assert s.fits(ps), ('page group too large for the prefill kernels', len(ps)); xs = []

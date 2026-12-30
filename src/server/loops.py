@@ -1,12 +1,12 @@
 """Loop bursts: a request whose last tokens repeat an earlier passage gets a long copied segment checked in ONE pass of the text-prefill kernels
-(NativeLM of src/zb/prefill-kernels) that starts from the slot's own state.  Every token is still the model's own greedy choice.  docs/zero/system.md 2.4"""
+(NativeLM of src/kernels/pk-*) that starts from the slot's own state.  Every token is still the model's own greedy choice."""
 import numpy as np, torch
 from pfill import nowait
 bf = torch.bfloat16
 
 
 def match(h, W=256):
-    """h: known tokens.  Longest common suffix (<= W) of h with an earlier prefix h[:j]; latest j on ties -> (length, j).  Same rule as src/zb/drafting/copym.cu"""
+    """h: known tokens.  Longest common suffix (<= W) of h with an earlier prefix h[:j]; latest j on ties -> (length, j).  Same rule as copym.cu"""
     n = len(h); c = np.flatnonzero(h[:n - 1] == h[n - 1]) + 1; best = (0, 0)
     for k in range(1, W + 1):                      # c: end positions whose last k tokens match
         if len(c): best = (k, int(c[-1]))
@@ -33,7 +33,7 @@ def copies(h, j, k):
 
 def loop_end(h, X=512, K=4, W=256):
     """10x line: h = tokens so far.  If the text ends in a repetition of at least X tokens and K periods, return (number of tokens to keep, period): the text is cut where the rule first held, not where it was noticed.
-    Only periods that the end of the text shows are tried (distances to earlier copies of its last W tokens), so a check costs microseconds; bench/zb_system_loopstop.py is the slow search over all periods that was scored."""
+    Only periods that the end of the text shows are tried (distances to earlier copies of its last W tokens), so a check costs microseconds; a slow search over all periods gave the reference."""
     n = len(h)
     if n < X + 1: return None
     w = min(W, n // 2); t = h[n - w:]; c = np.flatnonzero(h[w - 1:n - 1] == h[n - 1])[::-1][:4096]; best = None          # c + w - 1: earlier positions of the last token, nearest first
@@ -76,7 +76,7 @@ def value(h, d, j, i):
 
 
 class Loops:
-    def __init__(s, P, pf, det=128, first=512, grow=2, most=2048, max_slots=4, cool=8):      # a pass costs 9 ms + 8 us per row: few long ones (bench/zb_system_sim4.py)
+    def __init__(s, P, pf, det=128, first=512, grow=2, most=2048, max_slots=4, cool=8):      # a pass costs 9 ms + 8 us per row: few long ones
         s.dev = P.tok.device; s.P, s.pf, s.det, s.first, s.grow, s.most, s.ms, s.cool = P, pf, det, first, grow, most, max_slots, cool; s.seg, s.off, s.n = {}, {}, 0; s.al = [y for y, ty in zip(P.ly, P.types) if ty != 'linear_attention']
         pf.m.argmax_rows() if hasattr(pf.m, 'head') else None      # builds the tiled lm_head once: 1 GB of scratch at start-up, not in the middle of serving
         s.stat = dict(passes=0, second=0, rows=0, tokens=0, tried=0, full=0); pf.m.want_int8(True); a = pf.m.a; s.ptr = {k: getattr(a, k) for k in ('K8', 'V8', 'KS', 'VS')}; s.int8(False)

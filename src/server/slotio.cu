@@ -1,4 +1,4 @@
-// State of whole groups of slots, all layers at once, one launch each (docs/zero/system.md 0a).  Replaces about 500 small PyTorch kernels per page load and 2,500 per burst.
+// State of whole groups of slots, all layers at once, one launch each.  Replaces about 500 small PyTorch kernels per page load and 2,500 per burst.
 //   sio_load   prefilled GDN states -> slots of the merged GDN kernel (gdnz2: half tiles + residual, log base, conv ring)          = hooks.gz_load, same bits
 //   sio_quant  bf16 K/V rows -> int8 rows + fp32 scale per row                                                                     = tri_attn.quant8, same bits
 //   sio_read   effective GDN state of running slots (state x decay + pending log rows), fp64 inside                                = hooks.z_read up to the order of a fp64 sum
@@ -51,7 +51,7 @@ __global__ void k_quant(const QJob* __restrict__ J) {      // grid (blocks of 4 
 __global__ void k_copy(const CJob* __restrict__ J) {      // grid (pieces of 4,096 words, jobs)
   const CJob j = J[blockIdx.y]; const i64 o = (i64)blockIdx.x * 4096, z = o + 4096 < j.n ? o + 4096 : j.n; for (i64 e = o + threadIdx.x; e < z; e += blockDim.x) j.d[e] = j.s[e];
 }
-// ---- K/V rows of the decode attention attnz2 (src/zb/attn-decode/attnz.py), per slot:  K8 [2 heads][L][256] bytes = value + 128;  V8 [2][L / 16][8 dim blocks][32 lanes (g, q)][16], byte 4 i + b = (dim 32 block + 4 g + i, row 4 q + b
+// ---- K/V rows of the decode attention attnz2 (attnz.py), per slot:  K8 [2 heads][L][256] bytes = value + 128;  V8 [2][L / 16][8 dim blocks][32 lanes (g, q)][16], byte 4 i + b = (dim 32 block + 4 g + i, row 4 q + b
 // of the 16-row tile);  SC [2][L][2] fp32 scales (K, V).  value + 128 as a byte is the int8 value with its top bit flipped.
 struct ZJob { const u16* x; uint8_t* d; float* s; i64 n, hs, rs, L, v, w; };                                      // bf16 rows (as QJob) -> K8 (v = 0) or V8 (v = 1) of one slot, from row 0; the last V tile is filled up with zeros (byte 128).  w: 256, or 128 for the drafter's image rows (attnx: 4 dim blocks)
 struct RJob { uint8_t *K, *V; float* S; int8_t *k, *v; float *ks, *vs; i64 n, L, e; };                         // slot rows e .. e + n <-> plain rows k, v [n][2][256] int8, ks, vs [n][2]
@@ -77,7 +77,7 @@ template <bool PUT> __global__ void k_rowz(const RJob* __restrict__ J) {      //
   if (PUT) { *K = make_uint2(k->x ^ 0x80808080u, k->y ^ 0x80808080u); for (int c = l * 8; c < l * 8 + 8; c++) j.V[vpos(j.L, u, R, c)] = (uint8_t)v[c] ^ 0x80; if (l == 0) { S[0] = j.ks[r * 2 + u]; S[1] = j.vs[r * 2 + u]; } }
   else { *k = make_uint2(K->x ^ 0x80808080u, K->y ^ 0x80808080u); for (int c = l * 8; c < l * 8 + 8; c++) v[c] = (int8_t)(j.V[vpos(j.L, u, R, c)] ^ 0x80); if (l == 0) { j.ks[r * 2 + u] = S[0]; j.vs[r * 2 + u] = S[1]; } }
 }
-// ---- K/V rows of the near / far attention attnf (src/zb/attn-decode/attnf.py), per slot:  KH, KL [2][L][128] upper / lower nibbles of value + 128, 32-bit word l = dims 8 l .. 8 l + 7 (byte b: dim 8 l + b low, 8 l + 4 + b high);  V8 as attnz2;
+// ---- K/V rows of the near / far attention attnf (attnf.py), per slot:  KH, KL [2][L][128] upper / lower nibbles of value + 128, 32-bit word l = dims 8 l .. 8 l + 7 (byte b: dim 8 l + b low, 8 l + 4 + b high);  V8 as attnz2;
 // SK, SV [2][L] scales;  VM [2][L / 256] tiles of mean rows, one per complete round of 16 rows, SM [2][L / 16] their scales;  NM [2] rounds with a mean row.  The kernel itself keeps at most 3 rounds without a mean row, so whoever
 // appends more rows than a step (page loads, bursts) must write the mean rows too.
 struct FJob { const u16* x; uint8_t *d, *d2; float* s; i64 n, hs, rs, L, v; };                                // bf16 rows -> KH, KL, SK (v = 0) or V8, SV (v = 1)

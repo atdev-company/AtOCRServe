@@ -1,4 +1,4 @@
-"""Drop-in replacement for `F.linear(h, W).argmax(-1)` on A100 (docs/zero/head.md).
+"""Drop-in replacement for `F.linear(h, W).argmax(-1)` on A100.
 
   t = tables(W, calib)                           weight-side tables, once per kind of row (target / drafter)
   ScreenHead(t, M)                               drafter rows: small margin, approximate
@@ -14,7 +14,7 @@ Steps (fixed shapes, no host sync, CUDA-graph safe; all buffers are allocated in
   6. decode                                                                              finish
 
 Exactness (exact=True). Every token whose bound reaches the final line is rescored, so the result is that of F.linear + argmax, ties included, unless the bound of the maximum itself is too low: the bound is calibrated
-(kap sigma of the int4 rounding error plus kap sigma of the bit count), not proven. Measured and expected rates on real rows: docs/zero/head.md 6.2 and RELEASE.json.
+(kap sigma of the int4 rounding error plus kap sigma of the bit count), not proven.
   Ties: logits are rounded to bf16 as in F.linear and the lowest id wins as in argmax; the line lies at least one bf16 step below the best logit, so tied tokens are always in reach.
   strict=False skips the second pass: then a token is also lost if another token of its vocabulary subset (slices * 8 per row) has a higher bound. Good enough for drafter rows (exact=False).
 A guess is always rescored: a right guess is never missed. With T > 1, rows behind a row whose guess is beaten by an exact logit are dropped: they return the best token found so far and must not be used.
@@ -25,7 +25,7 @@ try: from . import kern as K            # as zb.head.head (src on sys.path)
 except ImportError: import kern as K
 
 
-CALIB = str(__import__('pathlib').Path(__file__).resolve().parent / 'calib.pt')     # released, tested and frozen together with the code: 3+3 maps for target and drafter, rivals for the target (results/ZB/head/calib.pt is the older 4+4 file)
+CALIB = str(__import__('pathlib').Path(__file__).resolve().parent / 'calib.pt')     # released, tested and frozen together with the code: 3+3 maps for target and drafter, rivals for the target
 
 
 def neighbours(U, k=16):
@@ -78,7 +78,7 @@ def margins(c, k):
     return round(k * math.sqrt((64 * c['n4'] - 8) * 2 * 2.5 ** 2 / 12)), round(-128 * c['n1'] + k * math.sqrt(256 * c['n1']) / 2)
 
 
-# (int4 chunks, sign chunks) -> smallest M: (row groups per warp, token ring, warps per block, slices), fastest total call measured by bench/zb_head_final_run.py among 1, 2 and 4 groups (so that any M that is a multiple of 64 fills whole warps)
+# (int4 chunks, sign chunks) -> smallest M: (row groups per warp, token ring, warps per block, slices), fastest total call measured among 1, 2 and 4 groups (so that any M that is a multiple of 64 fills whole warps)
 SHAPE = {(3, 3): {640: (2, 4, 4, 108), 448: (4, 2, 2, 108), 320: (2, 4, 4, 108), 160: (1, 4, 4, 108), 0: (1, 4, 4, 216)}, (4, 4): {320: (4, 2, 2, 108), 160: (2, 4, 2, 108), 0: (2, 4, 2, 216)}}
 
 

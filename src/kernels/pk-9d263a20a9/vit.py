@@ -50,7 +50,7 @@ class NativeViT:
         s.inv = 1.0 / (10000.0 ** (torch.arange(0, 32, 2, dtype=torch.float, device='cuda') / 32))
 
     def set_int8(s, mode, const=None, weights='gptq'):
-        """int8 products (approximate, vit8.cu). mode: 0 off, sum of 1 = qkv, 2 = fc1, 4 = proj, 8 = fc2. const: {(layer, 'qkv' | 'fc1' | 'proj' | 'fc2'): constant per input channel (recipe: src/zb/gemm/i8_recipe.py)} or None = the file I8; weights: 'gptq' = calibrated integers where the file I8W (zbk.py) has them, 'round' = nearest integers"""
+        """int8 products (approximate, vit8.cu). mode: 0 off, sum of 1 = qkv, 2 = fc1, 4 = proj, 8 = fc2. const: {(layer, 'qkv' | 'fc1' | 'proj' | 'fc2'): constant per input channel (recipe: i8_recipe.py)} or None = the file I8; weights: 'gptq' = calibrated integers where the file I8W (zbk.py) has them, 'round' = nearest integers"""
         s.i8on = mode > 0
         if not mode: return
         if s.q8 is None:
@@ -71,7 +71,7 @@ class NativeViT:
         """row-major tables of one h x w grid (cached), computed exactly as HF does: position embedding [n, 768] bf16, rope (cos, sin) [n, 32, 2] fp32; patches in HF's 2x2-merge order"""
         if (h, w) not in s.cache:
             from transformers.vision_utils import get_vision_interpolation_indices_and_weights as iw, get_vision_position_ids as pid
-            t = torch.tensor([[1, h, w]]); ix, wg = iw(t, num_grid_per_side=48, mode='bilinear', align_corners=True, spatial_merge_size=2, kwargs={})   # on the CPU: on the GPU these functions wait for it several times. Same bits (bench/zb_prefill-kernels_host.py)
+            t = torch.tensor([[1, h, w]]); ix, wg = iw(t, num_grid_per_side=48, mode='bilinear', align_corners=True, spatial_merge_size=2, kwargs={})   # on the CPU: on the GPU these functions wait for it several times. Same bits
             ix, wg = up(ix.contiguous()), up(wg.contiguous()); pos = (s.pe[ix] * wg[:, :, None]).sum(1).to(bf).contiguous(); p = pid(t, 2, kwargs={}); p = up((p if p.shape[0] == h * w else p.T).contiguous())
             f = p[..., None].float() * s.inv; f = torch.cat([f[:, 0], f[:, 1]], -1); s.cache[h, w] = (pos, torch.stack([f.cos(), f.sin()], -1).contiguous())
             if len(s.cache) > 64: s.cache.pop(next(iter(s.cache)))

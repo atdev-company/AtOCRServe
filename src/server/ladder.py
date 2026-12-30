@@ -2,7 +2,7 @@
 A ladder of views (256 ... 8 slots), each captured as a CUDA graph over the same memory, makes the step cost follow the number of live requests:
 no second engine, no engine switch, only a few slot moves when the batch crosses a rung.
 
-Numerics: a View of b slots issues exactly the calls of src/spec_engine.py SpecDecoder(B=b, T), so tokens are bit-identical to src/server.py as long as the
+Numerics: a View of b slots issues exactly the calls of src/spec_engine.py SpecDecoder(B=b, T), so tokens are bit-identical to the first server as long as the
 slots per stream are the same (server: B256, 2 streams = views of 128).  Other rungs differ by the bf16 rounding of other cuBLAS kernels."""
 import os, torch, torch.nn.functional as F
 from pathlib import Path
@@ -22,7 +22,7 @@ class Parent(SpecDecoder):
         s.len.fill_(1)                      # empty slots still run in the batch: with len 0 the prefix attention is 0/0
 
     def load(s, b, res, maxtok):
-        """res: result tuple of a prefill worker (layers, first token, rope delta, P, last C feature rows, image feature rows).  Same calls as src/server.py."""
+        """res: result tuple of a prefill worker (layers, first token, rope delta, P, last C feature rows, image feature rows).  Same calls as the first server."""
         lys, tok, delta, P, Hl, Hi = res; s.load_slot(b, CView(lys), tok, delta, Hl); s.set_image_slot(b, Hi); e = slice(b, b + 1); s.lim[e] = P + maxtok - 1; s.hist[b, 0:1] = tok; s.hn[e] = 1      # slices: see hooks.HParent.load_slot
         if s.ctxpos and Hl.shape[0] == s.D.C: s.context(b, Hl, P)
         if torch.is_tensor(tok) and maxtok > 1: s.act[e] = (tok != s.eos_t).all()       # first token still on the GPU: no wait
@@ -79,7 +79,7 @@ class Parent(SpecDecoder):
         s.plen[idx] = 0
 
 
-class CView:   # per-page state in the shape SpecDecoder.load_slot expects (as in src/server.py)
+class CView:   # per-page state in the shape SpecDecoder.load_slot expects (as in the first server)
     class Ly: pass
     def __init__(s, lys):
         s.layers = []
@@ -115,7 +115,7 @@ class View(SpecDecoder):
 
 
 class Ladder:
-    RUNGS = ((256, 4, 2), (192, 4, 2), (128, 4, 2), (96, 4, 2), (64, 4, 2), (32, 4, 1), (16, 4, 1), (8, 4, 1))      # (slots, T, streams); one T is as good as an adaptive one (docs/zero/system.md 2.3)
+    RUNGS = ((256, 4, 2), (192, 4, 2), (128, 4, 2), (96, 4, 2), (64, 4, 2), (32, 4, 1), (16, 4, 1), (8, 4, 1))      # (slots, T, streams); one T is as good as an adaptive one
 
     def __init__(s, parent, kbs, rungs=None, warm=2, view=View):
         import torch._dynamo.config as dc; dc.recompile_limit, dc.accumulated_recompile_limit = 256, 4096      # these settings are per THREAD: set in the main thread they do not reach the GPU thread, and with the default of 8 variants the drafter of the later rungs ran uncompiled (all releases up to new5)

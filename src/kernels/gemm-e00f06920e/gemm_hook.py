@@ -1,4 +1,4 @@
-"""Hook-up of dropin.py for the views of src/zb/system (ladder.View / hooks.HView), works with the hooks gdnz, gdnz5, head, attnz, attnf, attnf2, attnx, accept or without them.
+"""Hook-up of dropin.py for the views of src/server (ladder.View / hooks.HView), works with the hooks gdnz, gdnz5, head, attnz, attnf, attnf2, attnx, accept or without them.
     import gemm_hook; gemm_hook.attach(view)                 after the view has been built, before its warm-up steps and graph capture
     gemm_hook.attach(view, drafter=True)                     also merges the drafter's q/k/v products and fuses its MLP;  body=False: the drafter only
 Only instance attributes are set (_verify, _draft_rope, _ctxkv); classes and other views stay untouched. The bodies are hooks.HView._verify, SpecDecoder._ctxkv and SpecDecoder._draft_rope with the products replaced."""

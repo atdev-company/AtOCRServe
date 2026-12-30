@@ -1,4 +1,4 @@
-// Vocabulary scan for lm_head argmax on A100 without computing the logits (docs/zero/head.md).
+// Vocabulary scan for lm_head argmax on A100 without computing the logits.
 //
 // scan   bounds every logit from 32-byte chunks with integer tensor cores: N4 chunks of int4 (64 N4 - 8 leading principal directions of h, plus 8 digits that carry the
 //        token's mean logit) and N1 chunks of sign codes (256 random directions each) for the rest of h. Both accumulators start at + kappa sigma of their own error

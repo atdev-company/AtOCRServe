@@ -1,6 +1,6 @@
-// Eight best draft tokens per row from the winner table of the screened head (src/zb/head/hscan.cu, scan2: best token of each of slices * 8 disjoint vocabulary subsets, ordered by a calibrated score).
+// Eight best draft tokens per row from the winner table of the screened head (hscan.cu, scan2: best token of each of slices * 8 disjoint vocabulary subsets, ordered by a calibrated score).
 // One warp per row: the NC best scores of the row -> exact logits (full bf16 vectors, fp32 sum) -> the 8 best sorted, ids and logit - Z, Z = logsumexp of the NC.
-// The scores are coarse (int4 / sign codes): with NC = 12 the 4th best token is found in 71 % of the rows, so NC is a parameter (bench/zb_drafting_top8gpu.py).  Layout of OUT and the token position code: see hscan.cu, pick().
+// The scores are coarse (int4 / sign codes): with NC = 12 the 4th best token is found in 71 % of the rows, so NC is a parameter.  Layout of OUT and the token position code: see hscan.cu, pick().
 #include <torch/extension.h>
 #include <ATen/cuda/CUDAContext.h>
 #include <cstdint>
