@@ -1,6 +1,9 @@
 # AtOCRServe
 
-**A serving engine built from scratch for one OCR vision-language model, [AtOCR](https://huggingface.co/atdev-company/AtOCR), on one A100.**
+**A serving engine built from scratch for one OCR vision-language model, AtOCR, on one A100.**
+
+The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR) · [code, benchmarks and fine-tuning on GitHub](https://github.com/atdev-company/AtOCR)
+
 Not a vLLM plugin: the kernels, the scheduler and the HTTP server were all written for this model.
 
 <p align="center">
