@@ -4,6 +4,8 @@
 
 The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR) · [code, benchmarks and fine-tuning on GitHub](https://github.com/atdev-company/AtOCR)
 
+**Not on an A100? We optimize for any GPU.** Business inquiries: [atdev@atdev.co.kr](mailto:atdev@atdev.co.kr)
+
 Not a vLLM plugin: the kernels, the scheduler and the HTTP server were all written for this model.
 
 <p align="center">
@@ -127,7 +129,7 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 - **Fast mode changes the image.** 1.3 more words per 10,000 are wrong in English, 0.8 more syllables per 10,000 in Korean. Pages that loop are read up to three times, so their answers come late.
 - **No vLLM factor for fast mode yet.** Its page preparation would also work in front of vLLM. The one run so far (185.3 s) shared the GPU with another job, so it gives no fair factor, and the speedups cover only the other two versions.
 - **The CPU was shared.** Other jobs ran during the measurements, and vLLM leans on the CPU: the same setup took 253 s when the CPU was full. On an idle server it may beat 203.1 s.
-- **One model, one GPU type.** Fixed prompt, one page per request, A100 80 GB. Another model or GPU needs new kernels.
+- **One model, one GPU type.** Fixed prompt, one page per request, A100 80 GB. Another model or GPU needs new kernels, which [we can build for you](#your-gpu-your-model).
 - **Operations.** An internal error ends the process, so run it under something that restarts it. There is no access control, and only one image plus one text per request is supported.
 - **Local only.** The server listens on 127.0.0.1. Put a proxy in front of it to reach it from other machines.
 - **Large pages.** On 128 pages at 300 dpi we found no difference from vLLM, but that test cannot show a loss below about 1.3 points.
@@ -142,6 +144,16 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 | `src/kernels/` | GPU kernels by area, with sources and A100 builds |
 | `src/` | Decoding engine and draft model |
 | `models/drafter/` | Weights of the draft model |
+
+## Your GPU, your model
+
+This release is tuned for the A100 80 GB. We can build an engine like it for the GPU you run, whichever it is, and for your own model.
+
+- **Another GPU:** kernels, memory layout and batch sizes tuned for your card
+- **Your model:** the same work for your own OCR or vision-language model
+- **Your documents:** AtOCR fine-tuned on your pages
+
+**Write to [atdev@atdev.co.kr](mailto:atdev@atdev.co.kr)** with your GPU, your model and the number of pages per day.
 
 ## License
 
