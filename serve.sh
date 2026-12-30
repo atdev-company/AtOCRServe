@@ -10,5 +10,6 @@ rungs=; for s in 256:8:2 192:8:2 128:8:1 96:8:1 64:8:1 32:8:1 16:8:1 8:8:1; do [
 [ -f "$MODEL_DIR/model.safetensors" ] || { echo "no model.safetensors in $MODEL_DIR: set MODEL_DIR (config.env)"; exit 1; }
 export MODEL_DIR="$(readlink -f "$MODEL_DIR")" CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$GPU HF_HUB_OFFLINE=1 TORCH_CUDA_ARCH_LIST=8.0
 find src -name '*.so' -exec touch {} +      # git does not keep file times; without this the compiled kernels look older than their sources
+[ -n "$DRY" ] || rm -f build/*/lock      # left behind when the first start is interrupted while it compiles; the next start would wait for it forever
 set -- ${PYTHON:-python} -u src/server/one.py --port $PORT --B $SLOTS --rungs ${rungs:1} --prefill native --pcap 8960 --icap 8192 $x --pages 6 --group 6 --mpatch 72000 --mtok 21500 --ctx 1 --burst_every 48 --burst_first 2048 --burst_most 4096 --workers 6 --hooks gdnz9,head,attnz8,attnx,accept,select,gemm,draft "$@"
 [ -n "$DRY" ] && { echo "$@"; exit 0; }; exec "$@"
