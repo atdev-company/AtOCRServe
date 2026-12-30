@@ -72,18 +72,32 @@ vLLM scores 78.62 and 0.817. The lead on olmOCR-Bench is more than chance (+0.86
 
 You need Linux, an A100 80 GB, Python 3.12, the CUDA toolkit (`nvcc`), `libdeflate` and the [AtOCR weights](https://huggingface.co/atdev-company/AtOCR) (1.7 GB). They work as they are: no conversion, no retraining.
 
+**1. Install**
+
 ```bash
 sudo apt install libdeflate0                  # Debian, Ubuntu: reads PNG files
 git clone https://github.com/atdev-company/AtOCRServe && cd AtOCRServe
+python3.12 -m venv venv && . venv/bin/activate
 pip install -r requirements.txt
 hf download atdev-company/AtOCR --local-dir models/ocr
-bash serve.sh fast                            # or: bash serve.sh original
-curl -s http://127.0.0.1:8300/health          # prints ok when ready
-python read_pages.py page.png                 # prints the text of one page
-python read_pages.py scans/ --out texts       # reads a folder, 512 requests in flight
 ```
 
-The first start compiles five small kernels and takes a few minutes longer. The other kernels come compiled for the A100.
+**2. Start the server** and leave it running:
+
+```bash
+bash serve.sh fast                            # or: bash serve.sh original
+```
+
+**3. Read pages**, in a second terminal in the same folder:
+
+```bash
+. venv/bin/activate
+until curl -sf http://127.0.0.1:8300/health; do sleep 5; done     # prints ok when ready
+python read_pages.py page.png                 # prints the text of one page
+python read_pages.py scans/ --out texts       # reads a folder of PNG and JPEG files, 512 requests in flight
+```
+
+The first start takes about 5 minutes, because it compiles five small kernels. Later starts take 10 to 45 seconds. The other kernels come compiled for the A100. Tested from an empty environment with CUDA 13.0 and g++ 13.3. The installation needs about 15 GB of disk.
 
 | Mode | Pick it when |
 |---|---|
@@ -97,11 +111,11 @@ The first start compiles five small kernels and takes a few minutes longer. The 
 - **Leave the 256 page slots as they are.** 192 to 384 slots and groups of 4 to 8 pages were no faster (79.8 to 80.8 s). `SLOTS=192` saves about 7 GiB and costs under a second.
 - **In `original` mode, send pages about 1,800 pixels on the long side** (A4 at about 155 dpi). On 128 test pages, 300 dpi took longer and was not more accurate.
 
-Port, GPU, slots and model folder are set in [`config.env`](config.env) or in the environment.
+Port, GPU, slots and model folder are set in [`config.env`](config.env) or in the environment. After changing the port, give the client the new address: `python read_pages.py page.png --url http://127.0.0.1:PORT`.
 
 ### Call it from your own code
 
-The endpoint is `POST /v1/chat/completions` in OpenAI format: one base64 image plus the text of [`prompt.txt`](prompt.txt). The model was trained on that prompt, so send it unchanged.
+The endpoint is `POST /v1/chat/completions` in OpenAI format: one base64 image plus the text of [`prompt.txt`](prompt.txt). The model was trained on that prompt, so send it unchanged. For a JPEG write `image/jpeg` instead of `image/png`.
 
 ```python
 import base64, json, urllib.request
@@ -119,7 +133,7 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 - **Benchmark.** olmOCR-Bench, 1,403 pages, up to 4,096 tokens per page, greedy decoding, 512 requests in flight. The clock runs from the first request to the last answer and includes sending and decoding the images.
 - **Our engine.** Timed on an otherwise empty GPU. Repeats on the same day took 79.3 to 79.8 s.
 - **vLLM 0.31.0.** We searched for its fastest setup: 1 to 3 processes, CUDA MPS, attention backend, prefix cache, API servers, batch size, requests in flight. Two processes with MPS, FlashInfer attention and no prefix cache won. Every speedup is against the single fastest of its 26 full runs over 15 configurations, 203.1 s.
-- **Same text wherever a page runs.** Moving running pages to other slots more than 200 times left all 64 test pages unchanged.
+- **Same text in every slot.** Moving running pages to other slots more than 200 times left all 64 test pages unchanged.
 - **Words, not only scores.** A score can hide small losses. Every word that differs from the original-weights run was looked up in the text inside the PDFs (1,124 pages, 510,000 words), every Korean syllable in the labels (813 pages, 420,000 syllables).
 
 ## Limits
@@ -130,6 +144,8 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 - **No vLLM factor for fast mode yet.** Its page preparation would also work in front of vLLM. The one run so far (185.3 s) shared the GPU with another job, so it gives no fair factor, and the speedups cover only the other two versions.
 - **The CPU was shared.** Other jobs ran during the measurements, and vLLM leans on the CPU: the same setup took 253 s when the CPU was full. On an idle server it may beat 203.1 s.
 - **One model, one GPU type.** Fixed prompt, one page per request, A100 80 GB. Another model or GPU needs new kernels, which [we can build for you](#your-gpu-your-model).
+- **Text can vary between runs.** With many requests in flight, 33 to 50 of 128 pages came back with some difference when the same folder was read twice in `original` mode, mostly small ones such as chart labels or LaTeX style. In up to 4 of them the words differed clearly. One request at a time gave the same text on all 128 pages.
+- **4,096 tokens per page.** Longer text is cut off. The answer then has `finish_reason` `length`, and `read_pages.py` names the page.
 - **Operations.** An internal error ends the process, so run it under something that restarts it. There is no access control, and only one image plus one text per request is supported.
 - **Local only.** The server listens on 127.0.0.1. Put a proxy in front of it to reach it from other machines.
 - **Large pages.** On 128 pages at 300 dpi we found no difference from vLLM, but that test cannot show a loss below about 1.3 points.
