@@ -65,9 +65,10 @@ vLLM scores 78.62 and 0.817. The lead on olmOCR-Bench is more than chance (+0.86
 
 ## Run it
 
-You need Linux, an A100 80 GB, Python 3.12, the CUDA toolkit (`nvcc`) and the [AtOCR weights](https://huggingface.co/atdev-company/AtOCR) (1.7 GB). They work as they are: no conversion, no retraining.
+You need Linux, an A100 80 GB, Python 3.12, the CUDA toolkit (`nvcc`), `libdeflate` and the [AtOCR weights](https://huggingface.co/atdev-company/AtOCR) (1.7 GB). They work as they are: no conversion, no retraining.
 
 ```bash
+sudo apt install libdeflate0                  # Debian, Ubuntu: reads PNG files
 git clone https://github.com/atdev-company/AtOCRServe && cd AtOCRServe
 pip install -r requirements.txt
 hf download atdev-company/AtOCR --local-dir models/ocr
@@ -138,3 +139,7 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 | `src/kernels/` | GPU kernels by area, with sources and A100 builds |
 | `src/` | Decoding engine and draft model |
 | `models/drafter/` | Weights of the draft model |
+
+## License
+
+[Apache License 2.0](LICENSE). It covers this repository. The AtOCR weights are published separately, under the terms on [their page](https://huggingface.co/atdev-company/AtOCR).
