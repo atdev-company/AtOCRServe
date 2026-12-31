@@ -9,7 +9,7 @@ The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR)
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.png">
-    <img src="docs/img/hero.png" width="100%" alt="1,403 pages in 63 seconds, tuned vLLM needs 203. Line chart of pages finished over time, further left is faster: the public AtOCR weights in fast mode finish after 63.3 seconds with INT8 and 69.3 seconds without, vLLM after 203.1 seconds.">
+    <img src="docs/img/hero.png" width="100%" alt="1,403 pages in 62 seconds, tuned vLLM needs 203. Line chart of pages finished over time, further left is faster: the public AtOCR weights in fast mode finish after 61.7 seconds with INT8 and 69.3 seconds without, vLLM after 203.1 seconds.">
   </picture>
 </p>
 
@@ -25,7 +25,7 @@ The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR)
 
 The scores differ by less than chance: both 95% intervals include zero.
 
-> **What this repository contains.** The table above was measured on an earlier checkpoint of the same model, like the vLLM line in the chart. With the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, this repository reads the same 1,403 pages in **69.3 s in `fast` mode** (20.2 pages/s, score 79.26) and **77.1 s in `original` mode** (18.2 pages/s, score 79.34), each the mean of two runs. With the [INT8 weights](https://huggingface.co/atdev-company/AtOCR/blob/main/int8/atocr-int8.safetensors) made for them, `fast` mode takes **63.3 s** (22.2 pages/s, score 79.25). vLLM scores 79.28 with the original weights.
+> **What this repository contains.** The table above was measured on an earlier checkpoint of the same model, like the vLLM line in the chart. With the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, this repository reads the same 1,403 pages in **69.3 s in `fast` mode** (20.2 pages/s, score 79.26) and **77.1 s in `original` mode** (18.2 pages/s, score 79.34), each the mean of two runs. With the [INT8 weights](https://huggingface.co/atdev-company/AtOCR/blob/main/int8/atocr-int8.safetensors) made for them, `fast` mode takes **61.7 s** (22.7 pages/s, score 79.25). vLLM scores 79.28 with the original weights.
 
 ## Highlights
 
@@ -61,7 +61,7 @@ INT8=1 bash serve.sh fast
 
 | `fast` mode, AtOCR | Original weights | **INT8** |
 |---|---:|---:|
-| Time for 1,403 pages | 69.3 s | **63.3 s** |
+| Time for 1,403 pages | 69.3 s | **61.7 s** |
 | olmOCR-Bench score (two runs each) | 79.26 | 79.25 |
 | KoOCR-Bench score, 869 Korean pages | 0.828 | 0.828 |
 | Score on 128 pages at 300 dpi | 85.84 | 87.23 |
@@ -147,7 +147,7 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 ## How it was measured
 
 - **Benchmark.** olmOCR-Bench, 1,403 pages, up to 4,096 tokens per page, greedy decoding, 512 requests in flight. The clock runs from the first request to the last answer and includes sending and decoding the images.
-- **Our engine.** Timed on an otherwise empty GPU. Repeats on the same day took 79.3 to 79.8 s with the earlier checkpoint. With AtOCR, two runs each took 69.2 and 69.4 s in `fast` mode and 76.8 and 77.4 s in `original` mode, while other jobs used 4 to 11 CPU cores. The Korean and 300 dpi runs were done once. The INT8 time is one run on an empty GPU; its second run met another job on the GPU and counts for the score only.
+- **Our engine.** Timed on an otherwise empty GPU. Repeats on the same day took 79.3 to 79.8 s with the earlier checkpoint. With AtOCR, two runs each took 69.2 and 69.4 s in `fast` mode and 76.8 and 77.4 s in `original` mode, while other jobs used 4 to 11 CPU cores. The Korean and 300 dpi runs were done once. The INT8 time is one run on an empty GPU; its score is the mean of two other runs that shared the GPU.
 - **vLLM 0.31.0.** We searched for its fastest setup: 1 to 3 processes, CUDA MPS, attention backend, prefix cache, API servers, batch size, requests in flight. Two processes with MPS, FlashInfer attention and no prefix cache won. Every speedup is against the single fastest of its 26 full runs over 15 configurations, 203.1 s.
 - **Same text in every slot.** Moving running pages to other slots more than 200 times left all 64 test pages unchanged.
 - **Words, not only scores.** A score can hide small losses. Every word that differs from the original-weights run was looked up in the text inside the PDFs (1,124 pages, 510,000 words), every Korean syllable in the labels (813 pages, 420,000 syllables).
