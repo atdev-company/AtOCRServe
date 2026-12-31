@@ -9,7 +9,7 @@ The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR)
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.png">
-    <img src="docs/img/hero.png" width="100%" alt="1,403 pages in 71 seconds, tuned vLLM needs 203. Line chart of pages finished over time, further left is faster: INT8 finishes after 70.7 seconds (2.87 times the speed of vLLM), the original weights after 79.5 seconds (2.56 times), vLLM after 203.1 seconds. When INT8 is done, vLLM has returned 197 pages.">
+    <img src="docs/img/hero.png" width="100%" alt="1,403 pages in 71 seconds, tuned vLLM needs 203. Line chart of pages finished over time, further left is faster: INT8 finishes after 70.7 seconds (2.87 times the speed of vLLM), the original weights after 79.5 seconds (2.56 times), vLLM after 203.1 seconds.">
   </picture>
 </p>
 
