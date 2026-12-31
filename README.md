@@ -9,9 +9,11 @@ The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR)
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.png">
-    <img src="docs/img/hero.png" width="100%" alt="1,403 pages in 71 seconds, tuned vLLM needs 203. Line chart of pages finished over time, further left is faster: INT8 finishes after 70.7 seconds (2.87 times the speed of vLLM), the original weights after 79.5 seconds (2.56 times), vLLM after 203.1 seconds.">
+    <img src="docs/img/hero.png" width="100%" alt="1,403 pages in 63 seconds, tuned vLLM needs 203. Line chart of pages finished over time, further left is faster: the public AtOCR weights in fast mode finish after 63.3 seconds with INT8 and 69.3 seconds without, vLLM after 203.1 seconds.">
   </picture>
 </p>
+
+<sub>The chart: this repository with the public AtOCR weights in `fast` mode (INT8: one run, original weights: mean of two). vLLM ran an earlier checkpoint of the same model at full image size. Fast mode also shrinks images, which would help vLLM too, so the chart shows times. The like-for-like speedup is in the table: every column on the earlier checkpoint, at full image size.</sub>
 
 | | vLLM 0.31, tuned | **Original weights** | **INT8** |
 |---|---:|---:|---:|
@@ -23,7 +25,7 @@ The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR)
 
 The scores differ by less than chance: both 95% intervals include zero.
 
-> **What this repository contains.** The chart and the table above were measured on an earlier checkpoint of the same model. With the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, this repository reads the same 1,403 pages in **69.3 s in `fast` mode** (20.2 pages/s, score 79.26) and **77.1 s in `original` mode** (18.2 pages/s, score 79.34), each the mean of two runs. With the [INT8 weights](https://huggingface.co/atdev-company/AtOCR/blob/main/int8/atocr-int8.safetensors) made for them, `fast` mode takes **63.3 s** (22.2 pages/s, score 79.25). vLLM scores 79.28 with the original weights.
+> **What this repository contains.** The table above was measured on an earlier checkpoint of the same model, like the vLLM line in the chart. With the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, this repository reads the same 1,403 pages in **69.3 s in `fast` mode** (20.2 pages/s, score 79.26) and **77.1 s in `original` mode** (18.2 pages/s, score 79.34), each the mean of two runs. With the [INT8 weights](https://huggingface.co/atdev-company/AtOCR/blob/main/int8/atocr-int8.safetensors) made for them, `fast` mode takes **63.3 s** (22.2 pages/s, score 79.25). vLLM scores 79.28 with the original weights.
 
 ## Highlights
 
