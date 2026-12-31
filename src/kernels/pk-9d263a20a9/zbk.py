@@ -27,18 +27,6 @@ def hostlib(name):
     return ctypes.CDLL(str(so))
 
 
-I8W = ('i8_gptq.pt', '4b89925d8e5ecf4b')   # calibrated weights of the int8 option {(layer, HF module name): (integers int8 [N, K], scale per output [N], constant per input channel [K])}, GEMM kernels
-I8WO = ('i8_gptq_od.pt', '2d42fb75c1136ba2')   # the same for out_proj / o_proj and down_proj of the text model (modes 2 and 4 of NativeLM.set_int8)
-_c = {}
-
-
-def constants(name, sha):
-    """channel constants of the int8 option: a copy next to this file if there is one, else the GEMM kernels' file. The hash belongs to the release: other constants are other results, so a changed file is an error"""
-    if name in _c: return _c[name]
-    import hashlib, io; f = next(p for p in (D/name, D/name) if p.exists()); b = f.read_bytes(); assert hashlib.sha256(b).hexdigest().startswith(sha), f'{f}: not the constants this release was tested with'
-    _c[name] = torch.load(io.BytesIO(b), map_location='cpu', weights_only=False); return _c[name]
-
-
 def P(t): return ctypes.c_void_p(None if t is None else t.data_ptr())
 def ST(): return ctypes.c_void_p(torch.cuda.current_stream().cuda_stream)
 F, I = ctypes.c_float, ctypes.c_int

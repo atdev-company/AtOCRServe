@@ -58,7 +58,7 @@ class OnGPU:                # stands in for the logits: NativePrefill calls .arg
 class NativeBackend:
     OLD, SAFE = ('pk-933d33266c', 'pk-e857eb5b15'), 13900            # padded tokens per forward in these versions: they read past the buffer `raw` when a forward fills nearly all of max_tokens; the four longest olmOCR pages together have 14,128
     def __init__(s, model, feat, C, prompt, max_pages=6, max_patches=60000, max_tokens=19000, wait=True, int8=''):
-        assert int8 in ('', '1,7', '1,23'), ('int8 products (text, vision): 1,7 is form A, 1,23 form B2 of docs/zero/int8.md; the kernels would also accept others, e.g. 7,7, but with weights nobody has measured', int8)
+        assert int8 in ('', '1,7'), ('int8 products (text, vision): only 1,7 is measured', int8)
         import os, vendor; d = vendor.path('pk'); s.version = vendor.check(d); assert not os.environ.get('ZB_PF_INT8'), 'int8 products are switched on by the option --pf8 only, so that every run records them'; kw = dict(int8=tuple(map(int, int8.split(',')))) if int8 else {}; print('prefill products:', f'int8 {int8}' if int8 else 'bf16', flush=True); sys.path.insert(0, str(d)); from prefill import NativePrefill; print('native prefill kernels:', s.version, flush=True)      # frozen copy
         s.pf = NativePrefill(model, max_patches, max_tokens, max_pages, feat=tuple(feat), C=C, **kw); s.pt, s.max_pages, s.MP, s.MT = prompt, max_pages, max_patches, min(max_tokens, s.SAFE) if s.version in s.OLD else max_tokens; s.overflows = 0; s.wait = wait; s.nbad = torch.zeros(1, dtype=torch.int32, device='cuda'); lg = s.pf.m.logits
         if not wait: s.pf.m.logits = lambda: OnGPU(lg())

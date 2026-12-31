@@ -18,9 +18,8 @@ def u8_patches(pv):
     return torch.round((pv.view(-1, 3, 2, 256)[:, :, 0].float() * .5 + .5) * 255).clamp(0, 255).to(torch.uint8).reshape(-1, 768)
 
 
-I8 = ('i8_constants_vit.pt', '368693551dffa6d2')   # constants per input channel {(layer, 'qkv' | 'fc1' | 'proj' | 'fc2'): [K]}, see zbk.constants
 class Args8(ctypes.Structure):
-    _fields_ = [('mode', ctypes.c_int), ('pad', ctypes.c_int)] + [(n, ctypes.c_void_p * 12) for n in 'gb1 gb2 w_qkv w_proj w_fc1 w_fc2 uc_qkv uc_fc1 cs_proj cs_fc2 ic_proj ic_fc2'.split()] + [(n, ctypes.c_void_p) for n in ('A', 'B', 'RA', 'RB')]
+    _fields_ = [('mode', ctypes.c_int), ('pad', ctypes.c_int)] + [(n, ctypes.c_void_p * 12) for n in 'gb1 gb2 w_qkv w_proj w_fc1 w_fc2 uc_qkv uc_fc1 cs_proj cs_fc2 ic_proj ic_fc2'.split()] + [(n, ctypes.c_void_p) for n in ('A', 'B', 'RA', 'RB')] + [('qk', ctypes.c_void_p * 12), ('sh', ctypes.c_void_p * 12), ('SQ', ctypes.c_void_p), ('att8', ctypes.c_void_p)]
 
 
 class NativeViT:
@@ -50,11 +49,11 @@ class NativeViT:
         s.inv = 1.0 / (10000.0 ** (torch.arange(0, 32, 2, dtype=torch.float, device='cuda') / 32))
 
     def set_int8(s, mode, const=None, weights='gptq'):
-        """int8 products (approximate, vit8.cu). mode: 0 off, sum of 1 = qkv, 2 = fc1, 4 = proj, 8 = fc2. const: {(layer, 'qkv' | 'fc1' | 'proj' | 'fc2'): constant per input channel (recipe: i8_recipe.py)} or None = the file I8; weights: 'gptq' = calibrated integers where the file I8W (zbk.py) has them, 'round' = nearest integers"""
+        """int8 products (approximate, vit8.cu). mode: 0 off, sum of 1 = qkv, 2 = fc1, 4 = proj, 8 = fc2. const: {(layer, 'qkv' | 'fc1' | 'proj' | 'fc2'): constant per input channel (recipe: i8_recipe.py)} or None = from the INT8 file (src/int8_weights.py); weights: 'gptq' = its calibrated integers, where it has them, 'round' = nearest integers"""
         s.i8on = mode > 0
         if not mode: return
         if s.q8 is None:
-            from quant8 import weights8, tiles8, table; const = constants(*I8) if const is None else const; cal = constants(*I8W) if weights == 'gptq' else {}; s.L8 = lib('vit8'); q = s.q8 = Args8(); assert s.L8.vit8_args_size() == ctypes.sizeof(Args8) and s.L8.vit_args_size() == ctypes.sizeof(Args); s.k8 = []; z = lambda t: torch.cat([t, torch.zeros(128, device='cuda')]).contiguous()
+            from quant8 import weights8, tiles8, table; import int8_weights as W8; const = W8.vision() if const is None else const; cal = W8.calibrated() if weights == 'gptq' else {}; s.L8 = lib('vit8'); q = s.q8 = Args8(); assert s.L8.vit8_args_size() == ctypes.sizeof(Args8) and s.L8.vit_args_size() == ctypes.sizeof(Args); s.k8 = []; z = lambda t: torch.cat([t, torch.zeros(128, device='cuda')]).contiguous()
             def put(n, l, t): s.k8.append(t); getattr(q, n)[l] = t.data_ptr()
             for l in range(12):
                 g = lambda k: s.g(f'blocks.{l}.{k}').float(); c = {k: const[l, k].cuda().float() for k in ('qkv', 'fc1', 'proj', 'fc2')}

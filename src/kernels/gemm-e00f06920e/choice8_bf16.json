@@ -1,0 +1,58 @@
+{
+ "2048": {
+  "out+norm": {
+   "impl": "zg",
+   "plan": [
+    8,
+    13,
+    1,
+    1,
+    4
+   ],
+   "nostag": 0,
+   "us": 52.32,
+   "today_us": 68.77,
+   "cublas_best_us": 64.16,
+   "zg_best_us": 52.32,
+   "err": 9.28e-05
+  },
+  "dn+norm": {
+   "impl": "zg",
+   "plan": [
+    8,
+    13,
+    1,
+    1,
+    4
+   ],
+   "nostag": 0,
+   "us": 79.68,
+   "today_us": 93.18,
+   "cublas_best_us": 89.12,
+   "zg_best_us": 79.68,
+   "err": 0.00012
+  }
+ },
+ "1536": {
+  "out+norm": {
+   "impl": "cublas",
+   "split": [],
+   "norm": "resn",
+   "us": 37.47,
+   "today_us": 39.46,
+   "cublas_best_us": 37.47,
+   "zg_best_us": 39.07,
+   "err": 0.00166
+  },
+  "dn+norm": {
+   "impl": "cublas",
+   "split": [],
+   "norm": "resn",
+   "us": 56.7,
+   "today_us": 60.61,
+   "cublas_best_us": 56.7,
+   "zg_best_us": 57.86,
+   "err": 0.00166
+  }
+ }
+}

@@ -2,7 +2,7 @@
 
 **Our own serving engine, built from scratch: not a vLLM plugin, not a fork, and vLLM is not even installed.** We wrote the GPU kernels, the scheduler and the HTTP server ourselves, for one OCR vision-language model, AtOCR, on one A100. With the original weights it is 2.56× as fast as tuned vLLM.
 
-The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR) · [code, benchmarks and fine-tuning on GitHub](https://github.com/atdev-company/AtOCR)
+The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR) · [INT8 weights](https://huggingface.co/atdev-company/AtOCR/blob/main/int8/atocr-int8.safetensors) · [code, benchmarks and fine-tuning on GitHub](https://github.com/atdev-company/AtOCR)
 
 **Not on an A100? We optimize for any GPU.** Business inquiries: [atdev@atdev.co.kr](mailto:atdev@atdev.co.kr)
 
@@ -23,7 +23,7 @@ The model: [weights on Hugging Face](https://huggingface.co/atdev-company/AtOCR)
 
 The scores differ by less than chance: both 95% intervals include zero.
 
-> **What this repository contains.** The chart and the table above were measured on an earlier checkpoint of the same model. With the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, this repository reads the same 1,403 pages in **69.3 s in `fast` mode** (20.2 pages/s, score 79.26) and **77.1 s in `original` mode** (18.2 pages/s, score 79.34), each the mean of two runs. vLLM scores 79.28 with these weights. The INT8 build is not included, because its quantized weights belong to the earlier checkpoint.
+> **What this repository contains.** The chart and the table above were measured on an earlier checkpoint of the same model. With the public [AtOCR](https://huggingface.co/atdev-company/AtOCR) weights, this repository reads the same 1,403 pages in **69.3 s in `fast` mode** (20.2 pages/s, score 79.26) and **77.1 s in `original` mode** (18.2 pages/s, score 79.34), each the mean of two runs. With the [INT8 weights](https://huggingface.co/atdev-company/AtOCR/blob/main/int8/atocr-int8.safetensors) made for them, `fast` mode takes **63.3 s** (22.2 pages/s, score 79.25). vLLM scores 79.28 with the original weights.
 
 ## Highlights
 
@@ -49,6 +49,23 @@ Fast mode adds three steps to the engine. The table compares the two modes of th
 
 The scores are level: on olmOCR-Bench the difference is well within chance (first pair of runs: -0.06, 95% interval -1.17 to +1.05). On the 128 pages at 300 dpi, `fast` scores 85.84 and `original` 86.63, with 93 and 97 failed checks.
 
+## INT8 weights: a little faster still
+
+The [INT8 weights](https://huggingface.co/atdev-company/AtOCR/blob/main/int8/atocr-int8.safetensors) (0.4 GB) are part of the model download. `INT8=1` switches them on, in both modes:
+
+```bash
+INT8=1 bash serve.sh fast
+```
+
+| `fast` mode, AtOCR | Original weights | **INT8** |
+|---|---:|---:|
+| Time for 1,403 pages | 69.3 s | **63.3 s** |
+| olmOCR-Bench score (two runs each) | 79.26 | 79.25 |
+| KoOCR-Bench score, 869 Korean pages | 0.828 | 0.828 |
+| Score on 128 pages at 300 dpi | 85.84 | 87.23 |
+
+No difference here is more than chance. In INT8 are the largest matrix products of the vision part, the text part and the decode step. The rest keeps the original weights, so both files are needed. The integers were calibrated on 64 training pages, none of them from a benchmark. The file is made for this engine: vLLM and Transformers do not read it.
+
 ## How it got fast
 
 <p align="center">
@@ -65,7 +82,7 @@ The scores are level: on olmOCR-Bench the difference is well within chance (firs
 
 ## Run it
 
-You need Linux, an A100 80 GB, Python 3.12, the CUDA toolkit (`nvcc`), `libdeflate` and the [AtOCR weights](https://huggingface.co/atdev-company/AtOCR) (1.7 GB). They work as they are: no conversion, no retraining.
+You need Linux, an A100 80 GB, Python 3.12, the CUDA toolkit (`nvcc`), `libdeflate` and the [AtOCR weights](https://huggingface.co/atdev-company/AtOCR) (1.7 GB, and 0.4 GB for INT8). They work as they are: no conversion, no retraining.
 
 **1. Install**
 
@@ -81,6 +98,7 @@ hf download atdev-company/AtOCR --local-dir models/ocr
 
 ```bash
 bash serve.sh fast                            # or: bash serve.sh original
+INT8=1 bash serve.sh fast                     # or this one: INT8 weights, the fastest
 ```
 
 **3. Read pages**, in a second terminal in the same folder:
@@ -98,6 +116,7 @@ The first start takes about 5 minutes, because it compiles five small kernels. L
 |---|---|
 | `original` | The image must be read untouched, or the pages are full of formulas. |
 | `fast` | Everything else. Scans of mixed resolution gain the most. |
+| `INT8=1` with either mode | You want the most speed. The scores are level. |
 
 **Best settings.** `serve.sh` already uses the options of the timed runs, so there is nothing to tune on the server. For full speed:
 
@@ -126,7 +145,7 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 ## How it was measured
 
 - **Benchmark.** olmOCR-Bench, 1,403 pages, up to 4,096 tokens per page, greedy decoding, 512 requests in flight. The clock runs from the first request to the last answer and includes sending and decoding the images.
-- **Our engine.** Timed on an otherwise empty GPU. Repeats on the same day took 79.3 to 79.8 s with the earlier checkpoint. With AtOCR, two runs each took 69.2 and 69.4 s in `fast` mode and 76.8 and 77.4 s in `original` mode, while other jobs used 4 to 11 CPU cores. The Korean and 300 dpi runs were done once.
+- **Our engine.** Timed on an otherwise empty GPU. Repeats on the same day took 79.3 to 79.8 s with the earlier checkpoint. With AtOCR, two runs each took 69.2 and 69.4 s in `fast` mode and 76.8 and 77.4 s in `original` mode, while other jobs used 4 to 11 CPU cores. The Korean and 300 dpi runs were done once. The INT8 time is one run on an empty GPU; its second run met another job on the GPU and counts for the score only.
 - **vLLM 0.31.0.** We searched for its fastest setup: 1 to 3 processes, CUDA MPS, attention backend, prefix cache, API servers, batch size, requests in flight. Two processes with MPS, FlashInfer attention and no prefix cache won. Every speedup is against the single fastest of its 26 full runs over 15 configurations, 203.1 s.
 - **Same text in every slot.** Moving running pages to other slots more than 200 times left all 64 test pages unchanged.
 - **Words, not only scores.** A score can hide small losses. Every word that differs from the original-weights run was looked up in the text inside the PDFs (1,124 pages, 510,000 words), every Korean syllable in the labels (813 pages, 420,000 syllables).
@@ -134,8 +153,8 @@ print(json.load(urllib.request.urlopen(request))["choices"][0]["message"]["conte
 ## Limits
 
 - **Original weights, 8-bit cache.** The weights are untouched, but the attention cache is stored in 8 bits. The score matches vLLM's. Counted word by word, vLLM gets 0.3 fewer words per 10,000 wrong.
-- **INT8 loses a little.** 1.00% more large formulas are wrong (0.37 to 1.69%), 0.7 more words per 10,000 in English and 0.2 more syllables per 10,000 in Korean. The score does not show it.
-- **Fast mode changes the image.** Counted on the INT8 build of the earlier checkpoint, 1.3 more words per 10,000 are wrong in English, 0.8 more syllables per 10,000 in Korean. Pages that loop are read up to three times, so their answers come late.
+- **INT8 can lose a little.** With AtOCR, `original` mode reads 0.2 more numbers per 10,000 words and 0.5 more Korean syllables per 10,000 wrong, while English words come out no worse. On the earlier checkpoint 1.00% more large formulas were wrong (0.37 to 1.69%). That count was not repeated.
+- **Fast mode changes the image.** With AtOCR, 0.6 more Korean syllables per 10,000 are wrong and English words come out level, with the original weights and with INT8. Pages that loop are read up to three times, so their answers come late.
 - **No vLLM factor for fast mode yet.** Its page preparation would also work in front of vLLM. The one run so far (185.3 s) shared the GPU with another job, so it gives no fair factor, and the speedups cover only the other two versions.
 - **The CPU was shared.** Other jobs ran during the measurements, and vLLM leans on the CPU: the same setup took 253 s when the CPU was full. On an idle server it may beat 203.1 s.
 - **One model, one GPU type.** Fixed prompt, one page per request, A100 80 GB. Another model or GPU needs new kernels, which [we can build for you](#your-gpu-your-model).

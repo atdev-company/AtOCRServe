@@ -14,7 +14,6 @@ class Args(ctypes.Structure):
         ('oa', ctypes.c_void_p * 24), ('ob', ctypes.c_void_p * 24), ('oc', ctypes.c_void_p * 24), ('fz', ctypes.c_int), ('MA', ctypes.c_int), ('ja2', ctypes.c_void_p), ('nja2', ctypes.c_int), ('stag', ctypes.c_int)] + [(n, ctypes.c_void_p) for n in 'jsg jsm jsx RV RK SI MT SS'.split()] + [('njs', ctypes.c_int), ('njx', ctypes.c_int), ('avar', ctypes.c_int), ('nf', ctypes.c_int)] + [(n, ctypes.c_void_p) for n in 'hs ks ps RB RS NQ jf jc5'.split()] + [('njc5', ctypes.c_int), ('nbm', ctypes.c_int), ('bmap', ctypes.c_void_p), ('ja3', ctypes.c_void_p), ('nja3', ctypes.c_int), ('pad6', ctypes.c_int)]
 HOOK = ctypes.CFUNCTYPE(None, ctypes.c_int); VP24 = ctypes.c_void_p * 24
 class Args8(ctypes.Structure): _fields_ = [('mode', ctypes.c_int), ('pad', ctypes.c_int)] + [(n, VP24) for n in 'gb1 gb2 w_in w_o w_up w_dn cs_in cs_o cs_up cs_dn ic_o'.split()] + [(n, ctypes.c_void_p) for n in ('A', 'B', 'RA', 'RB')]
-I8 = ('i8_constants_pk.pt', '1ffceb4035c4816f')   # constants per input channel {(layer, 'in' | 'up' | 'out' | 'down'): [K]}, see zbk.constants
 
 
 class NativeLM:
@@ -139,13 +138,13 @@ class NativeLM:
 
     def set_int8(s, mode=1, const=None, weights='gptq'):
         """int8 products (approximate: teacher-forced misses at the bf16 noise floor, i8_recipe.py). mode: 0 off, 1 = in_proj, q/k/v and gate + up, 2 = out_proj, 4 = down_proj, 7 = all (4 needs 1).
-        const: {(layer, 'in' | 'up' | 'out' | 'down'): constant per input channel} or None = the file I8. weights: 'gptq' = calibrated integers (zbk.py: file I8W for in and up; with mode 2 or 4 also I8WO for out and down), 'round' = all weights rounded to the nearest integer. Used for whole pages only; continuations (verify), runs with the constant prompt block, segments or skipped rows stay in bf16."""
+        const: {(layer, 'in' | 'up' | 'out' | 'down'): constant per input channel} or None = from the INT8 file (src/int8_weights.py). weights: 'gptq' = its calibrated integers, where it has them, 'round' = all weights rounded to the nearest integer. Used for whole pages only; continuations (verify), runs with the constant prompt block, segments or skipped rows stay in bf16."""
         assert not (mode & 4) or mode & 1; s.i8on = mode > 0
         if not mode: return
         od = bool(weights == 'gptq' and mode & 6)   # out / down in int8: their calibrated weights come from a file of their own
         if s.q8 is None or od and not s.q8od:
             s.q8od = od
-            from quant8 import weights8, tiles8; const = constants(*I8) if const is None else const; cal = {} if weights != 'gptq' else {**constants(*I8W), **constants(*I8WO)} if od else constants(*I8W)
+            from quant8 import weights8, tiles8; import int8_weights as W8; const = W8.text() if const is None else const; cal = W8.calibrated() if weights == 'gptq' else {}
             s.L8 = lib('lm8'); q = s.q8 = Args8(); assert s.L8.lm8_args_size() == ctypes.sizeof(Args8) and s.L8.lm_args_size() == ctypes.sizeof(Args); s.k8, s.k8up = [], []; z = lambda t: torch.cat([t, torch.zeros(128, device='cuda')]).contiguous()
             def put(n, l, t): s.k8.append(t); getattr(q, n)[l] = t.data_ptr()
             for l in range(24):

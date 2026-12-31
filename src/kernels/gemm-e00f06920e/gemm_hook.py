@@ -60,7 +60,7 @@ def forced(M):   # tests: zg5 for every product of the body, whatever the choice
 
 
 def attach8(v, recipe=None, cal=True):   # int8 line (another output!): int8 body products (dropin8.py), everything else of the step unchanged. cal: calibrated weights (recipe of the line), False = plain rounding of the bf16 weights
-    import dropin8 as D8; X = globals().setdefault('_X8', {})
-    if not X: X['C'] = torch.load(D8.data('i8_constants.pt'), map_location='cpu')
-    if cal and 'cal' not in X: X['cal'] = D8.calibrated(D8.data('i8_gptq.pt'))
+    import dropin8 as D8, int8_weights as W8; X = globals().setdefault('_X8', {})
+    if not X: X['C'] = W8.decode()
+    if cal and 'cal' not in X: X['cal'] = D8.calibrated(W8.calibrated())
     v.bp = D8.Body8(v.B * v.T, v.ly, X['C'], recipe, cal=X['cal'] if cal else None); v._verify = types.MethodType(verify, v); return v
